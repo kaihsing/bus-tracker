@@ -436,6 +436,7 @@
           </div>
         </div>
 
+        <div id="nearbyStops" class="route-suggestions"></div>
         <div id="routeSuggestions" class="route-suggestions"></div>
         <div id="routeCountdownLabel" class="countdown-label"></div>
         <div id="status" class="status"></div>
@@ -879,12 +880,14 @@
 
     document.getElementById('stopName').addEventListener('input', () => {
       locateInfo = '';   // 手動輸入視為覆蓋定位結果
+      document.getElementById('nearbyStops').innerHTML = '';
       clearTimeout(suggestionTimer);
       suggestionTimer = setTimeout(fetchStopRoutes, 1000);
     });
 
     document.getElementById('city').addEventListener('change', () => {
       document.getElementById('routeSuggestions').innerHTML = '';
+      document.getElementById('nearbyStops').innerHTML = '';
       selectedRoute = null;
       document.getElementById('results').innerHTML = '';
       updateRouteCountdownLabel();
@@ -962,6 +965,16 @@
       searchBus(route);
     }
 
+    // 從附近站牌列表點選 → 改查該站的路線
+    function pickNearestStop(name) {
+      document.getElementById('stopName').value = name;
+      locateInfo = `📍 已選擇：${name}`;
+      document.querySelectorAll('#nearbyStops .route-chip').forEach(c =>
+        c.classList.toggle('active', c.textContent.startsWith(name))
+      );
+      fetchStopRoutes();
+    }
+
     // Enter 查詢該站路線列表
     document.getElementById('stopName').addEventListener('keypress', (e) => {
       if (e.key === 'Enter') fetchStopRoutes();
@@ -988,7 +1001,7 @@
         return stopCoordCache.stops;
       }
 
-      const key = `busStops_${city}`;
+      const key = `busStops_v2_${city}`;   // v2：保留全部實體站牌位置（v1 有同名去重問題）
       try {
         const cached = JSON.parse(localStorage.getItem(key) || 'null');
         if (cached && Date.now() - cached.ts < STOP_CACHE_TTL && cached.stops?.length) {
@@ -1011,16 +1024,15 @@
       if (!response.ok) throw new Error(`API 錯誤 ${response.status}`);
       const data = await response.json();
 
-      // 只留需要的欄位，同名站去重（去/回程站牌同名相鄰）
-      const byName = {};
-      for (const s of data) {
-        const lat = s.StopPosition?.PositionLat;
-        const lon = s.StopPosition?.PositionLon;
-        const name = s.StopName?.Zh_tw;
-        if (!lat || !lon || !name || byName[name]) continue;
-        byName[name] = { uid: s.StopUID, name, lat, lon };
-      }
-      const stops = Object.values(byName);
+      // 只留需要的欄位；保留所有實體站牌位置（同名站有去/回程等多個位置）
+      const stops = data
+        .filter(s => s.StopPosition?.PositionLat && s.StopPosition?.PositionLon && s.StopName?.Zh_tw)
+        .map(s => ({
+          uid: s.StopUID,
+          name: s.StopName.Zh_tw,
+          lat: s.StopPosition.PositionLat,
+          lon: s.StopPosition.PositionLon
+        }));
 
       stopCoordCache = { city, stops };
       try {
@@ -1048,17 +1060,35 @@
             return;
           }
 
-          let best = null, bestDist = Infinity;
-          for (const s of stops) {
-            const d = haversineMeters(latitude, longitude, s.lat, s.lon);
-            if (d < bestDist) { bestDist = d; best = s; }
+          // 全部實體站牌算距離，取最近的 5 個「不同站名」
+          const sorted = stops
+            .map(s => ({ ...s, dist: haversineMeters(latitude, longitude, s.lat, s.lon) }))
+            .sort((a, b) => a.dist - b.dist);
+
+          const seen = new Set();
+          const nearest = [];
+          for (const s of sorted) {
+            if (seen.has(s.name)) continue;
+            seen.add(s.name);
+            nearest.push(s);
+            if (nearest.length >= 5) break;
           }
 
-          document.getElementById('stopName').value = best.name;
-          const distText = bestDist >= 1000
-            ? `${(bestDist / 1000).toFixed(1)} 公里`
-            : `${Math.round(bestDist)} 公尺`;
-          locateInfo = `📍 最近站牌：${best.name}（約 ${distText}）`;
+          const fmt = d => d >= 1000
+            ? `${(d / 1000).toFixed(1)} 公里`
+            : `${Math.round(d)} 公尺`;
+
+          // 自動填入最近的一站
+          document.getElementById('stopName').value = nearest[0].name;
+          locateInfo = `📍 最近站牌：${nearest[0].name}（約 ${fmt(nearest[0].dist)}）`;
+
+          // 列出附近站牌供切換（避免最近的一站是終點站或不合用）
+          document.getElementById('nearbyStops').innerHTML =
+            '<div class="suggestion-title">📍 附近的站牌（近→遠，點選切換）：</div>' +
+            nearest.map((s, i) =>
+              `<button class="route-chip ${i === 0 ? 'active' : ''}" onclick="pickNearestStop('${s.name}')">${s.name}（${fmt(s.dist)}）</button>`
+            ).join('');
+
           fetchStopRoutes();
         } catch (error) {
           box.innerHTML = `<div class="suggestion-error">定位失敗：${error.message}</div>`;
