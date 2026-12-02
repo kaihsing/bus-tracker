@@ -33,29 +33,6 @@
     box-shadow: 0 10px 40px rgba(0, 0, 0, 0.1);
   }
 
-  .tabs {
-    display: flex;
-    gap: 8px;
-    margin-bottom: 24px;
-    border-bottom: 2px solid #f0f0f0;
-  }
-  .tab {
-    padding: 12px 24px;
-    background: none;
-    border: none;
-    font-size: 15px;
-    font-weight: 600;
-    color: #666;
-    cursor: pointer;
-    border-bottom: 3px solid transparent;
-    transition: all 0.3s;
-  }
-  .tab:hover { color: #667eea; }
-  .tab.active {
-    color: #667eea;
-    border-bottom-color: #667eea;
-  }
-
   .tab-content { display: none; }
   .tab-content.active { display: block; }
 
@@ -108,14 +85,6 @@
     transform: none;
   }
 
-  .favorite-form {
-    display: grid;
-    grid-template-columns: 1fr 2fr 2fr auto;
-    gap: 12px;
-    align-items: end;
-    margin-bottom: 8px;
-  }
-
   .status {
     padding: 12px 16px;
     border-radius: 8px;
@@ -153,65 +122,128 @@
     border-bottom: 2px solid #f0f0f0;
   }
 
-  .vehicle-progress {
-    background: #fff3e0;
-    border: 2px solid #ff9800;
-    border-radius: 12px;
-    padding: 20px;
+  /* ===== 去程/返程切換 ===== */
+  .direction-toggle {
+    display: flex;
+    gap: 8px;
     margin-bottom: 16px;
   }
-  .vehicle-header {
+  .direction-btn {
+    flex: 1;
+    padding: 10px 12px;
+    background: #f0f2f5;
+    color: #555;
+    border: 2px solid transparent;
+    border-radius: 10px;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+  .direction-btn:hover {
+    background: #e8ebf5;
+    transform: none;
+    box-shadow: none;
+  }
+  .direction-btn.active {
+    background: #eef1ff;
+    color: #667eea;
+    border-color: #667eea;
+  }
+  .direction-btn.active:hover { background: #eef1ff; }
+
+  /* ===== 固定站序時間軸 ===== */
+  .route-line { padding: 4px 0; }
+
+  .route-stop {
+    display: grid;
+    grid-template-columns: 72px 24px 1fr auto;
+    gap: 10px;
+    align-items: center;
+    min-height: 44px;
+    padding: 6px 8px;
+    border-radius: 8px;
+    transition: background 0.3s;
+  }
+  .route-stop.bus-here {
+    background: linear-gradient(90deg, rgba(255, 152, 0, 0.12), rgba(255, 152, 0, 0.02));
+  }
+
+  .stop-eta {
+    text-align: right;
+    font-weight: 700;
+    font-size: 15px;
+    color: #667eea;
+    min-width: 64px;
+  }
+  .stop-eta.arriving { color: #28a745; }
+  .stop-eta.no-eta { color: #bbb; font-weight: 400; }
+
+  .stop-node {
+    position: relative;
     display: flex;
     align-items: center;
-    gap: 12px;
-    margin-bottom: 16px;
-  }
-  .vehicle-icon { font-size: 32px; }
-  .vehicle-info { flex: 1; }
-  .vehicle-plate {
-    font-size: 18px;
-    font-weight: 700;
-    color: #333;
-    margin-bottom: 4px;
-  }
-  .vehicle-eta {
-    font-size: 14px;
-    color: #666;
-  }
-
-  .progress-container { position: relative; margin-bottom: 8px; }
-  .progress-bar {
-    width: 100%;
-    height: 8px;
-    background: #e0e0e0;
-    border-radius: 4px;
-    position: relative;
-    overflow: hidden;
-  }
-  .progress-fill {
+    justify-content: center;
     height: 100%;
-    background: linear-gradient(90deg, #667eea 0%, #764ba2 100%);
-    border-radius: 4px;
-    transition: width 0.5s ease;
+    align-self: stretch;
   }
-  .progress-labels {
-    display: flex;
-    justify-content: space-between;
-    margin-top: 8px;
-    font-size: 12px;
-    color: #666;
+  .stop-node::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 3px;
+    background: #e0e0e0;
   }
-  .progress-start { font-weight: 600; }
-  .progress-end {
-    font-weight: 600;
-    color: #ff9800;
+  .route-stop.first .stop-node::before { top: 50%; }
+  .route-stop.last .stop-node::before { bottom: 50%; }
+  .route-stop.first.last .stop-node::before { display: none; }
+
+  .stop-dot {
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: #667eea;
+    border: 2px solid white;
+    box-shadow: 0 0 0 2px #667eea;
+    position: relative;
+    z-index: 1;
+  }
+  .route-stop.bus-here .stop-dot {
+    background: #ff9800;
+    box-shadow: 0 0 0 2px #ff9800;
+    animation: busPulse 1.6s infinite;
+  }
+  .route-stop.no-eta .stop-dot {
+    background: #ccc;
+    box-shadow: 0 0 0 2px #ccc;
+  }
+  @keyframes busPulse {
+    0%   { box-shadow: 0 0 0 2px #ff9800, 0 0 0 0 rgba(255, 152, 0, 0.5); }
+    70%  { box-shadow: 0 0 0 2px #ff9800, 0 0 0 10px rgba(255, 152, 0, 0); }
+    100% { box-shadow: 0 0 0 2px #ff9800, 0 0 0 0 rgba(255, 152, 0, 0); }
   }
 
-  .stop-list-title {
-    font-size: 14px;
+  .stop-name {
+    font-size: 15px;
     font-weight: 600;
     color: #333;
-    margin: 20px 0 12px 0;
+    word-break: break-word;
+  }
+  .route-stop.bus-here .stop-name { color: #e65100; }
+
+  .stop-bus {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    background: #fff3e0;
+    border: 1.5px solid #ff9800;
+    color: #e65100;
+    padding: 3px 10px;
+    border-radius: 999px;
+    font-weight: 700;
+    font-size: 13px;
+    white-space: nowrap;
   }
 
   .eta-item {
@@ -275,36 +307,60 @@
     font-size: 15px;
   }
 
-  .favorite-card {
-    background: #f8f9fa;
-    border-radius: 8px;
-    padding: 16px;
-    margin-bottom: 12px;
-    border-left: 4px solid #667eea;
-  }
-  .favorite-header {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    margin-bottom: 12px;
-  }
-  .favorite-title {
-    font-size: 16px;
-    font-weight: 700;
-    color: #333;
-  }
-  .delete-btn {
-    background: #dc3545;
-    padding: 6px 12px;
-    font-size: 13px;
-  }
-  .delete-btn:hover { background: #c82333; }
-
   .countdown-label {
     font-size: 12px;
     color: #666;
     margin-bottom: 8px;
     min-height: 16px;
+  }
+
+  /* ===== 站牌路線建議列表 ===== */
+  .route-suggestions { margin: 8px 0 4px 0; }
+  .suggestion-title {
+    font-size: 13px;
+    color: #666;
+    margin-bottom: 8px;
+  }
+  .route-chip {
+    display: inline-block;
+    padding: 6px 14px;
+    margin: 0 6px 6px 0;
+    background: #eef1ff;
+    color: #667eea;
+    border: 1.5px solid #c3ccf5;
+    border-radius: 999px;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+  .route-chip:hover {
+    background: #667eea;
+    color: white;
+    border-color: #667eea;
+    transform: none;
+    box-shadow: none;
+  }
+  .route-chip.active {
+    background: #667eea;
+    color: white;
+    border-color: #667eea;
+  }
+  .suggestion-empty, .suggestion-error {
+    font-size: 13px;
+    color: #999;
+    padding: 4px 0;
+  }
+  .suggestion-error { color: #dc3545; }
+
+  /* ===== GPS 定位按鈕 ===== */
+  .input-with-btn { display: flex; gap: 8px; }
+  .input-with-btn input { flex: 1; min-width: 0; }
+  .locate-btn {
+    padding: 12px 16px;
+    font-size: 18px;
+    line-height: 1;
+    flex-shrink: 0;
   }
 
   /* ===== 手機 / 平板適配 ===== */
@@ -314,18 +370,6 @@
     /* 表單全部改成一欄：上下排，適合竪屏 */
     .form-row {
       grid-template-columns: 1fr;
-    }
-    .favorite-form {
-      grid-template-columns: 1fr;
-    }
-
-    .tabs {
-      gap: 4px;
-      flex-wrap: wrap;          /* Tab 文字太長時自動換行，不撐出螢幕 */
-    }
-    .tab {
-      padding: 8px 12px;
-      font-size: 14px;
     }
 
     .card { padding: 16px; }
@@ -345,8 +389,15 @@
       margin-top: 8px;
     }
 
-    .vehicle-progress { padding: 12px; }
-    .favorite-card { padding: 12px; }
+    .route-stop {
+      grid-template-columns: 58px 20px 1fr auto;
+      gap: 6px;
+      padding: 6px 4px;
+    }
+    .stop-eta { font-size: 13px; min-width: 52px; }
+    .stop-name { font-size: 14px; }
+    .stop-bus { font-size: 11px; padding: 2px 7px; }
+
     button { padding: 10px 16px; }
 
     select, input, button { font-size: 16px; }
@@ -357,15 +408,10 @@
   <div class="container">
     <div class="header">
       <h1>🚌 公車動態查詢</h1>
-      <p>即時到站資訊 • 路線查詢 • 收藏站牌</p>
+      <p>即時到站資訊 • 站牌路線查詢</p>
     </div>
 
     <div class="card">
-      <div class="tabs">
-        <button class="tab active" onclick="switchTab('route')">路線查詢</button>
-        <button class="tab" onclick="switchTab('favorites')">收藏站牌</button>
-      </div>
-
       <!-- 路線查詢 -->
       <div id="routeTab" class="tab-content active">
         <div class="form-row">
@@ -378,63 +424,41 @@
             </select>
           </div>
           <div class="form-group">
-            <label for="routeName">路線編號</label>
-            <input type="text" id="routeName" placeholder="例如：307、棕1">
+            <label for="stopName">站牌名稱</label>
+            <div class="input-with-btn">
+              <input type="text" id="stopName" placeholder="例如：台北車站">
+              <button type="button" class="locate-btn" onclick="locateNearestStop()" title="用 GPS 定位最近的站牌">📍</button>
+            </div>
           </div>
           <div class="form-group">
             <label>&nbsp;</label>
-            <button id="searchBtn" onclick="searchBus()">查詢</button>
+            <button id="searchBtn" onclick="fetchStopRoutes()">查詢</button>
           </div>
         </div>
 
+        <div id="routeSuggestions" class="route-suggestions"></div>
         <div id="routeCountdownLabel" class="countdown-label"></div>
         <div id="status" class="status"></div>
         <div id="results"></div>
-      </div>
-
-      <!-- 收藏站牌 -->
-      <div id="favoritesTab" class="tab-content">
-        <div class="favorite-form">
-          <div class="form-group">
-            <label for="favCity">縣市</label>
-            <select id="favCity">
-              <option value="Taipei">台北市</option>
-              <option value="NewTaipei">新北市</option>
-              <option value="Keelung">基隆市</option>
-            </select>
-          </div>
-          <div class="form-group">
-            <label for="favStopName">站牌名稱</label>
-            <input type="text" id="favStopName" placeholder="例如：台北車站">
-          </div>
-          <div class="form-group">
-            <label for="favRouteName">路線編號（選填）</label>
-            <input type="text" id="favRouteName" placeholder="例如：307">
-          </div>
-          <div class="form-group">
-            <label>&nbsp;</label>
-            <button onclick="addFavorite()">➕ 新增</button>
-          </div>
-        </div>
-
-        <div id="favoritesCountdownLabel" class="countdown-label"></div>
-        <div id="favStatus" class="status"></div>
-        <div id="favoritesList"></div>
       </div>
     </div>
   </div>
 
   <script>
-    // ⚠️ 修改這裡：填入你的 NAS / 主機 api.php 地址
-    const API_URL = 'https://Your_NAS_Address/Transit/api.php?action=token';
+    // Token 由同目錄下的 api.php 代理取得（部署在 NAS 的 /Transit/ 時自動對應，不需填網址）
+    const API_URL = 'api.php?action=token';
 
     let tokenData = null;
     let routeInfoCache = {};
+    let selectedDirection = 0;   // 目前顯示的方向：0=去程、1=返程
+    let lastRouteData = null;    // 最近一次查詢結果（切換方向用，不重新打 API）
+    let selectedRoute = null;    // 目前點選查詢的路線（自動刷新用）
 
     // 單一全域計時器（每秒）
     let globalTimer = null;
-    let routeCountdown = 30;
-    let favoritesCountdown = 30;
+    const REFRESH_INTERVAL = 60;      // 自動刷新間隔（秒）— 太短會踩 TDX 限流
+    let routeCountdown = REFRESH_INTERVAL;
+    let routeQueryCooldownUntil = 0;  // 遇到 429 後的自動刷新冷卻期限
 
     async function getValidToken() {
       const now = Date.now();
@@ -458,14 +482,16 @@
       }
     }
 
-    async function searchBus() {
+    async function searchBus(routeName) {
+      // 由站牌建議點選時帶入路線；自動刷新時沿用目前選取的路線
+      if (typeof routeName !== 'string' || !routeName) routeName = selectedRoute;
       const city = document.getElementById('city').value;
-      const routeName = document.getElementById('routeName').value.trim();
 
       if (!routeName) {
-        showStatus('請輸入路線編號', 'error');
+        showStatus('請先輸入站牌名稱，再點選路線', 'error');
         return;
       }
+      selectedRoute = routeName;
 
       showStatus('查詢中...', 'loading');
       document.getElementById('searchBtn').disabled = true;
@@ -491,6 +517,10 @@
               'Accept': 'application/json'
             }
           });
+          if (stopResponse.status === 429) {
+            routeQueryCooldownUntil = Date.now() + 90000;
+            throw new Error('請求過於頻繁，已暫停自動更新 90 秒');
+          }
           if (stopResponse.ok) {
             const stopData = await stopResponse.json();
             stopData.forEach(route => {
@@ -523,7 +553,8 @@
           }
         });
         if (etaResponse.status === 429) {
-          throw new Error('請求過於頻繁，請稍後再試');
+          routeQueryCooldownUntil = Date.now() + 90000;   // 429：暫停自動刷新 90 秒
+          throw new Error('請求過於頻繁，已暫停自動更新 90 秒');
         }
         if (!etaResponse.ok) {
           throw new Error(`API 錯誤 ${etaResponse.status}`);
@@ -539,6 +570,9 @@
           }
         });
         let rtData = [];
+        if (rtResponse.status === 429) {
+          routeQueryCooldownUntil = Date.now() + 90000;
+        }
         if (rtResponse.ok) {
           rtData = await rtResponse.json();
         }
@@ -603,7 +637,7 @@
         showStatus(`查詢成功！共 ${etaData.length} 筆資料`, 'success');
 
         // 查詢完成後重置路線倒數
-        routeCountdown = 30;
+        routeCountdown = REFRESH_INTERVAL;
         updateRouteCountdownLabel();
         startGlobalTimer();
       } catch (error) {
@@ -624,82 +658,125 @@
       const going = data.filter(d => d.Direction === 0);
       const returning = data.filter(d => d.Direction === 1);
 
+      lastRouteData = { going, returning, routeStops, routeInfo };
+
+      // 目前選的方向沒資料時，自動跳到有資料的一邊
+      if (selectedDirection === 0 && going.length === 0 && returning.length > 0) {
+        selectedDirection = 1;
+      } else if (selectedDirection === 1 && returning.length === 0 && going.length > 0) {
+        selectedDirection = 0;
+      }
+
+      renderRouteView();
+    }
+
+    // 一次只渲染一個方向，用上方按鈕切換
+    function renderRouteView() {
+      const resultsDiv = document.getElementById('results');
+      if (!lastRouteData) return;
+      const { going, returning, routeStops, routeInfo } = lastRouteData;
       let html = '';
-      if (going.length > 0) {
+
+      // 兩個方向都有資料才顯示切換按鈕
+      if (going.length > 0 && returning.length > 0) {
+        html += `
+          <div class="direction-toggle">
+            <button class="direction-btn ${selectedDirection === 0 ? 'active' : ''}"
+                    onclick="switchDirection(0)">🔵 往 ${routeInfo.dir0}</button>
+            <button class="direction-btn ${selectedDirection === 1 ? 'active' : ''}"
+                    onclick="switchDirection(1)">🔴 往 ${routeInfo.dir1}</button>
+          </div>
+        `;
+      }
+
+      if (selectedDirection === 0 && going.length > 0) {
         html += `<div class="section"><div class="section-title">🔵 往 ${routeInfo.dir0}</div>`;
-        html += renderDirectionWithProgress(going, routeStops.dir0, routeInfo.dir0);
+        html += renderRouteTimeline(going, routeStops.dir0);
         html += '</div>';
-      }
-      if (returning.length > 0) {
+      } else if (selectedDirection === 1 && returning.length > 0) {
         html += `<div class="section"><div class="section-title">🔴 往 ${routeInfo.dir1}</div>`;
-        html += renderDirectionWithProgress(returning, routeStops.dir1, routeInfo.dir1);
+        html += renderRouteTimeline(returning, routeStops.dir1);
         html += '</div>';
       }
+
       resultsDiv.innerHTML = html;
     }
 
-    function renderDirectionWithProgress(stops, routeStops, destination) {
-      const vehicleStops = stops.filter(
-        s =>
-          s.PlateNumb &&
-          s.EstimateTime != null &&
-          s.EstimateTime >= 0 &&
-          s.EstimateTime <= 300
-      );
-      let html = '';
+    function switchDirection(dir) {
+      selectedDirection = dir;
+      renderRouteView();
+    }
 
-      if (vehicleStops.length > 0 && routeStops.length > 0) {
-        vehicleStops.forEach(vehicle => {
-          const totalStops = routeStops.length;
-          const currentStop = vehicle.StopSequence;
-          const progress =
-            totalStops > 1 ? (currentStop / (totalStops - 1)) * 100 : 0;
-          const startStop = routeStops[0]?.StopName?.Zh_tw || '起站';
-          const minutes = Math.floor(vehicle.EstimateTime / 60);
-
-          html += `
-            <div class="vehicle-progress">
-              <div class="vehicle-header">
-                <div class="vehicle-icon">🚌</div>
-                <div class="vehicle-info">
-                  <div class="vehicle-plate">${vehicle.PlateNumb}</div>
-                  <div class="vehicle-eta">
-                    即將抵達 ${vehicle.StopName?.Zh_tw || '未知站'} • 約${minutes}分
-                  </div>
-                </div>
-              </div>
-              <div class="progress-container">
-                <div class="progress-bar">
-                  <div class="progress-fill" style="width: ${progress}%"></div>
-                </div>
-                <div class="progress-labels">
-                  <span class="progress-start">${startStop}</span>
-                  <span class="progress-end">${destination}</span>
-                </div>
-              </div>
-            </div>
-          `;
+    // 固定站序時間軸：起站→終站依序列出
+    // 每站左側=預計到達時間，右側=公車目前所在站標記及車號
+    function renderRouteTimeline(etaStops, routeStops) {
+      // 沒拿到固定站序時，退回依時間排序的舊式列表
+      if (!routeStops || routeStops.length === 0) {
+        const sorted = [...etaStops].sort((a, b) => {
+          const timeA =
+            a.EstimateTime != null && a.EstimateTime >= 0
+              ? a.EstimateTime
+              : 999999;
+          const timeB =
+            b.EstimateTime != null && b.EstimateTime >= 0
+              ? b.EstimateTime
+              : 999999;
+          return timeA - timeB;
         });
+        return sorted.map(renderEtaItem).join('');
       }
 
-      const sortedStops = stops.sort((a, b) => {
-        const timeA =
-          a.EstimateTime != null && a.EstimateTime >= 0
-            ? a.EstimateTime
-            : 999999;
-        const timeB =
-          b.EstimateTime != null && b.EstimateTime >= 0
-            ? b.EstimateTime
-            : 999999;
-        return timeA - timeB;
+      // StopUID -> 該站的 ETA 代表資料（有車號者優先，其次取時間較短者）
+      const etaByUid = {};
+      etaStops.forEach(e => {
+        const cur = etaByUid[e.StopUID];
+        if (!cur) {
+          etaByUid[e.StopUID] = e;
+          return;
+        }
+        const score = x =>
+          (x.PlateNumb ? 0 : 1000000) +
+          (x.EstimateTime != null && x.EstimateTime >= 0 ? x.EstimateTime : 999999);
+        if (score(e) < score(cur)) etaByUid[e.StopUID] = e;
       });
 
-      if (sortedStops.length > 0) {
-        html += '<div class="stop-list-title">所有站點</div>';
-        sortedStops.forEach(eta => {
-          html += renderEtaItem(eta);
-        });
-      }
+      let html = '<div class="route-line">';
+      routeStops.forEach((stop, idx) => {
+        const eta = etaByUid[stop.StopUID];
+        const t = eta?.EstimateTime;
+        const plate = eta?.PlateNumb;
+
+        const classes = ['route-stop'];
+        if (idx === 0) classes.push('first');
+        if (idx === routeStops.length - 1) classes.push('last');
+        if (plate) classes.push('bus-here');
+        if (t == null || t < 0) classes.push('no-eta');
+
+        let etaHtml;
+        if (t == null || t < 0) {
+          etaHtml = '<span class="stop-eta no-eta">—</span>';
+        } else if (t === 0) {
+          etaHtml = '<span class="stop-eta arriving">進站中</span>';
+        } else {
+          etaHtml = `<span class="stop-eta">約${Math.floor(t / 60)}分</span>`;
+        }
+
+        const busHtml = plate
+          ? `<span class="stop-bus">🚌 ${plate}</span>`
+          : '<span></span>';
+
+        const stopName = stop.StopName?.Zh_tw || eta?.StopName?.Zh_tw || '未知';
+
+        html += `
+          <div class="${classes.join(' ')}">
+            ${etaHtml}
+            <div class="stop-node"><span class="stop-dot"></span></div>
+            <div class="stop-name">${stopName}</div>
+            <div class="stop-bus-cell">${busHtml}</div>
+          </div>
+        `;
+      });
+      html += '</div>';
       return html;
     }
 
@@ -741,206 +818,13 @@
       statusDiv.className = `status ${type}`;
     }
 
-    function showFavStatus(message, type) {
-      const statusDiv = document.getElementById('favStatus');
-      statusDiv.textContent = message;
-      statusDiv.className = `status ${type}`;
-      setTimeout(() => {
-        statusDiv.className = 'status';
-      }, 3000);
-    }
-
-    function switchTab(tabName) {
-      document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
-      document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
-
-      if (tabName === 'route') {
-        document.querySelector('.tab:nth-child(1)').classList.add('active');
-        document.getElementById('routeTab').classList.add('active');
-      } else {
-        document.querySelector('.tab:nth-child(2)').classList.add('active');
-        document.getElementById('favoritesTab').classList.add('active');
-        loadFavorites();
-      }
-
-      updateRouteCountdownLabel();
-      updateFavoritesCountdownLabel();
-      startGlobalTimer();
-    }
-
-    function addFavorite() {
-      const city = document.getElementById('favCity').value;
-      const stopName = document.getElementById('favStopName').value.trim();
-      const routeName = document.getElementById('favRouteName').value.trim();
-
-      if (!stopName) {
-        showFavStatus('請輸入站牌名稱', 'error');
-        return;
-      }
-
-      let favorites = JSON.parse(localStorage.getItem('busFavorites') || '[]');
-      favorites.push({
-        city,
-        stopName,
-        routeName: routeName || null
-      });
-      localStorage.setItem('busFavorites', JSON.stringify(favorites));
-
-      document.getElementById('favStopName').value = '';
-      document.getElementById('favRouteName').value = '';
-
-      showFavStatus('已新增收藏', 'success');
-      loadFavorites();
-      favoritesCountdown = 30;
-      updateFavoritesCountdownLabel();
-      startGlobalTimer();
-    }
-
-    function deleteFavorite(index) {
-      let favorites = JSON.parse(localStorage.getItem('busFavorites') || '[]');
-      favorites.splice(index, 1);
-      localStorage.setItem('busFavorites', JSON.stringify(favorites));
-      showFavStatus('已刪除', 'success');
-      loadFavorites();
-      favoritesCountdown = 30;
-      updateFavoritesCountdownLabel();
-    }
-
-    async function loadFavorites() {
-      const favorites = JSON.parse(localStorage.getItem('busFavorites') || '[]');
-      const listDiv = document.getElementById('favoritesList');
-
-      if (favorites.length === 0) {
-        listDiv.innerHTML = '<div class="empty">尚無收藏站牌</div>';
-        return;
-      }
-
-      let html = '';
-      for (let i = 0; i < favorites.length; i++) {
-        const fav = favorites[i];
-        html += `
-          <div class="favorite-card">
-            <div class="favorite-header">
-              <div class="favorite-title">
-                ${fav.stopName}${fav.routeName ? ` (${fav.routeName})` : ''}
-              </div>
-              <button class="delete-btn" onclick="deleteFavorite(${i})">刪除</button>
-            </div>
-            <div id="fav-${i}">載入中...</div>
-          </div>
-        `;
-      }
-      listDiv.innerHTML = html;
-
-      for (let i = 0; i < favorites.length; i++) {
-        const fav = favorites[i];
-        try {
-          const token = await getValidToken();
-          let url =
-            `https://tdx.transportdata.tw/api/basic/v2/Bus/EstimatedTimeOfArrival/City/${fav.city}?` +
-            `$filter=contains(StopName/Zh_tw,'${encodeURIComponent(fav.stopName)}')`;
-          if (fav.routeName) {
-            url += ` and RouteName/Zh_tw eq '${encodeURIComponent(fav.routeName)}'`;
-          }
-          url += '&$format=JSON';
-
-          const response = await fetch(url, {
-            headers: {
-              'Authorization': `Bearer ${token}`,
-              'Accept': 'application/json'
-            }
-          });
-
-          if (response.status === 429) {
-            document.getElementById(`fav-${i}`).innerHTML =
-              '<div style="color: #dc3545; font-size: 14px;">請求過於頻繁</div>';
-            continue;
-          }
-
-          const data = await response.json();
-          if (data.length === 0) {
-            document.getElementById(`fav-${i}`).innerHTML =
-              '<div style="color: #999; font-size: 14px;">查無資料</div>';
-          } else {
-            let etaHtml = '';
-
-            const going = data
-              .filter(d => d.Direction === 0)
-              .sort((a, b) => {
-                const timeA =
-                  a.EstimateTime != null && a.EstimateTime >= 0
-                    ? a.EstimateTime
-                    : 999999;
-                const timeB =
-                  b.EstimateTime != null && b.EstimateTime >= 0
-                    ? b.EstimateTime
-                    : 999999;
-                return timeA - timeB;
-              });
-
-            const returning = data
-              .filter(d => d.Direction === 1)
-              .sort((a, b) => {
-                const timeA =
-                  a.EstimateTime != null && a.EstimateTime >= 0
-                    ? a.EstimateTime
-                    : 999999;
-                const timeB =
-                  b.EstimateTime != null && b.EstimateTime >= 0
-                    ? b.EstimateTime
-                    : 999999;
-                return timeA - timeB;
-              });
-
-            if (going.length > 0) {
-              etaHtml +=
-                '<div style="font-size: 13px; color: #667eea; font-weight: 600; margin-bottom: 8px;">🔵 去程</div>';
-              going.slice(0, 2).forEach(eta => {
-                etaHtml += renderEtaItem(eta);
-              });
-            }
-            if (returning.length > 0) {
-              etaHtml +=
-                '<div style="font-size: 13px; color: #764ba2; font-weight: 600; margin: 12px 0 8px 0;">🔴 回程</div>';
-              returning.slice(0, 2).forEach(eta => {
-                etaHtml += renderEtaItem(eta);
-              });
-            }
-            document.getElementById(`fav-${i}`).innerHTML = etaHtml;
-          }
-        } catch (error) {
-          document.getElementById(`fav-${i}`).innerHTML =
-            `<div style="color: #dc3545; font-size: 14px;">錯誤：${error.message}</div>`;
-        }
-      }
-
-      // 成功載入後重置收藏倒數
-      favoritesCountdown = 30;
-      updateFavoritesCountdownLabel();
-      startGlobalTimer();
-    }
-
     function updateRouteCountdownLabel() {
       const el = document.getElementById('routeCountdownLabel');
       if (!el) return;
-      const routeName = document.getElementById('routeName').value.trim();
-      const active = document.getElementById('routeTab').classList.contains('active');
-      if (!active || !routeName) {
+      if (!selectedRoute) {
         el.textContent = '';
       } else {
-        el.textContent = `${routeCountdown} 秒後更新`;
-      }
-    }
-
-    function updateFavoritesCountdownLabel() {
-      const el = document.getElementById('favoritesCountdownLabel');
-      if (!el) return;
-      const favorites = JSON.parse(localStorage.getItem('busFavorites') || '[]');
-      const active = document.getElementById('favoritesTab').classList.contains('active');
-      if (!active || favorites.length === 0) {
-        el.textContent = '';
-      } else {
-        el.textContent = `${favoritesCountdown} 秒後更新收藏`;
+        el.textContent = `${selectedRoute} • ${routeCountdown} 秒後更新`;
       }
     }
 
@@ -948,49 +832,245 @@
       if (globalTimer) return; // 已經在跑就不用重開
 
       globalTimer = setInterval(() => {
-        const routeTabActive = document
-          .getElementById('routeTab')
-          .classList.contains('active');
-        const favTabActive = document
-          .getElementById('favoritesTab')
-          .classList.contains('active');
+        // 分頁在背景 / 螢幕關閉時不消耗配額
+        if (document.hidden) return;
 
-        // 路線倒數
-        const routeName = document.getElementById('routeName').value.trim();
-        if (routeTabActive && routeName) {
+        const el = document.getElementById('routeCountdownLabel');
+
+        // 429 冷卻期間：暫停倒數，顯示恢復時間
+        if (Date.now() < routeQueryCooldownUntil) {
+          const secs = Math.ceil((routeQueryCooldownUntil - Date.now()) / 1000);
+          if (el && selectedRoute) {
+            el.textContent = `${selectedRoute} • 限流中，${secs} 秒後恢復更新`;
+          }
+          return;
+        }
+
+        // 有選取路線才倒數刷新
+        if (selectedRoute) {
           routeCountdown--;
           if (routeCountdown <= 0) {
-            routeCountdown = 30;
+            routeCountdown = REFRESH_INTERVAL;
             console.log('🔄 自動刷新路線查詢（倒數歸零）...');
             searchBus();
           }
           updateRouteCountdownLabel();
         } else {
-          routeCountdown = 30;
+          routeCountdown = REFRESH_INTERVAL;
           updateRouteCountdownLabel();
-        }
-
-        // 收藏倒數
-        const favorites = JSON.parse(localStorage.getItem('busFavorites') || '[]');
-        if (favTabActive && favorites.length > 0) {
-          favoritesCountdown--;
-          if (favoritesCountdown <= 0) {
-            favoritesCountdown = 30;
-            console.log('🔄 自動刷新收藏站牌（倒數歸零）...');
-            loadFavorites();
-          }
-          updateFavoritesCountdownLabel();
-        } else {
-          favoritesCountdown = 30;
-          updateFavoritesCountdownLabel();
         }
       }, 1000);
     }
 
-    // Enter 搜尋
-    document.getElementById('routeName').addEventListener('keypress', (e) => {
-      if (e.key === 'Enter') searchBus();
+    // 回到前景時立即刷新，避免看到過期資料
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden && selectedRoute && Date.now() >= routeQueryCooldownUntil) {
+        routeCountdown = REFRESH_INTERVAL;
+        searchBus();
+      }
     });
+
+    // ===== 站牌路線建議：輸入站名後列出該站所有路線 =====
+    let suggestionTimer = null;
+    let stopRouteCache = {};
+    let pendingRouteQuery = null;   // 進行中的查詢 key（避免重複發送）
+    let locateInfo = '';            // GPS 定位結果（併入建議列表標題）
+    const routeQueryCooldown = {};  // 429 後的冷卻：key -> 失敗時間
+
+    document.getElementById('stopName').addEventListener('input', () => {
+      locateInfo = '';   // 手動輸入視為覆蓋定位結果
+      clearTimeout(suggestionTimer);
+      suggestionTimer = setTimeout(fetchStopRoutes, 1000);
+    });
+
+    document.getElementById('city').addEventListener('change', () => {
+      document.getElementById('routeSuggestions').innerHTML = '';
+      selectedRoute = null;
+      document.getElementById('results').innerHTML = '';
+      updateRouteCountdownLabel();
+    });
+
+    async function fetchStopRoutes() {
+      const city = document.getElementById('city').value;
+      const stopName = document.getElementById('stopName').value.trim();
+      const box = document.getElementById('routeSuggestions');
+      if (stopName.length < 2) {
+        box.innerHTML = '';
+        return;
+      }
+
+      const key = `${city}_${stopName}`;
+
+      // 429 後 60 秒內不重複查詢
+      if (routeQueryCooldown[key] && Date.now() - routeQueryCooldown[key] < 60000) {
+        return;
+      }
+      // 同一個查詢正在進行中，不重複發送
+      if (pendingRouteQuery === key) {
+        return;
+      }
+
+      let routes = stopRouteCache[key];
+      if (!routes) {
+        pendingRouteQuery = key;
+        try {
+          const token = await getValidToken();
+          const url =
+            `https://tdx.transportdata.tw/api/basic/v2/Bus/EstimatedTimeOfArrival/City/${city}?` +
+            `$filter=contains(StopName/Zh_tw,'${encodeURIComponent(stopName)}')&$format=JSON`;
+          const response = await fetch(url, {
+            headers: {
+              'Authorization': `Bearer ${token}`,
+              'Accept': 'application/json'
+            }
+          });
+          if (response.status === 429) {
+            routeQueryCooldown[key] = Date.now();
+            box.innerHTML = '<div class="suggestion-error">請求過於頻繁，請稍後再試</div>';
+            return;
+          }
+          if (!response.ok) throw new Error(`API 錯誤 ${response.status}`);
+          const data = await response.json();
+          routes = [...new Set(data.map(d => d.RouteName?.Zh_tw).filter(Boolean))].sort();
+          stopRouteCache[key] = routes;
+        } catch (error) {
+          box.innerHTML = `<div class="suggestion-error">查詢路線失敗：${error.message}</div>`;
+          return;
+        } finally {
+          if (pendingRouteQuery === key) pendingRouteQuery = null;
+        }
+      }
+
+      if (routes.length === 0) {
+        box.innerHTML = '<div class="suggestion-empty">查無此站牌（或目前無路線到站資料）</div>';
+        return;
+      }
+
+      box.innerHTML =
+        `<div class="suggestion-title">${locateInfo ? locateInfo + ' • ' : ''}「${stopName}」目前有到站資料的路線，點選查詢：</div>` +
+        routes.map(r =>
+          `<button class="route-chip ${r === selectedRoute ? 'active' : ''}" onclick="pickRoute('${r}')">${r}</button>`
+        ).join('');
+    }
+
+    // 點選路線 → 直接查詢該路線的完整狀態
+    function pickRoute(route) {
+      selectedRoute = route;
+      document.querySelectorAll('.route-chip').forEach(c =>
+        c.classList.toggle('active', c.textContent.trim() === route)
+      );
+      searchBus(route);
+    }
+
+    // Enter 查詢該站路線列表
+    document.getElementById('stopName').addEventListener('keypress', (e) => {
+      if (e.key === 'Enter') fetchStopRoutes();
+    });
+
+    // ===== GPS 定位最近站牌 =====
+    let stopCoordCache = null;        // 記憶體快取 { city, stops }
+    const STOP_CACHE_TTL = 7 * 24 * 3600 * 1000;  // 站牌座標快取 7 天
+
+    function haversineMeters(lat1, lon1, lat2, lon2) {
+      const R = 6371000;
+      const dLat = (lat2 - lat1) * Math.PI / 180;
+      const dLon = (lon2 - lon1) * Math.PI / 180;
+      const a =
+        Math.sin(dLat / 2) ** 2 +
+        Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
+        Math.sin(dLon / 2) ** 2;
+      return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    }
+
+    //獲取某縣市全部站牌座標（記憶體 → localStorage → API）
+    async function getCityStops(city) {
+      if (stopCoordCache && stopCoordCache.city === city) {
+        return stopCoordCache.stops;
+      }
+
+      const key = `busStops_${city}`;
+      try {
+        const cached = JSON.parse(localStorage.getItem(key) || 'null');
+        if (cached && Date.now() - cached.ts < STOP_CACHE_TTL && cached.stops?.length) {
+          stopCoordCache = { city, stops: cached.stops };
+          return cached.stops;
+        }
+      } catch (e) { /* 快取壞掉就算了 */ }
+
+      const token = await getValidToken();
+      const url =
+        `https://tdx.transportdata.tw/api/basic/v2/Bus/Stop/City/${city}` +
+        `?$select=StopUID,StopName,StopPosition&$format=JSON`;
+      const response = await fetch(url, {
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Accept': 'application/json'
+        }
+      });
+      if (response.status === 429) throw new Error('請求過於頻繁，請稍後再試');
+      if (!response.ok) throw new Error(`API 錯誤 ${response.status}`);
+      const data = await response.json();
+
+      // 只留需要的欄位，同名站去重（去/回程站牌同名相鄰）
+      const byName = {};
+      for (const s of data) {
+        const lat = s.StopPosition?.PositionLat;
+        const lon = s.StopPosition?.PositionLon;
+        const name = s.StopName?.Zh_tw;
+        if (!lat || !lon || !name || byName[name]) continue;
+        byName[name] = { uid: s.StopUID, name, lat, lon };
+      }
+      const stops = Object.values(byName);
+
+      stopCoordCache = { city, stops };
+      try {
+        localStorage.setItem(key, JSON.stringify({ ts: Date.now(), stops }));
+      } catch (e) { /* 空間不足就算了，還有記憶體快取 */ }
+      return stops;
+    }
+
+    function locateNearestStop() {
+      const box = document.getElementById('routeSuggestions');
+
+      if (!navigator.geolocation) {
+        box.innerHTML = '<div class="suggestion-error">此裝置或瀏覽器不支援定位</div>';
+        return;
+      }
+
+      box.innerHTML = '<div class="suggestion-empty">📍 定位中…</div>';
+      navigator.geolocation.getCurrentPosition(async (pos) => {
+        try {
+          const city = document.getElementById('city').value;
+          const { latitude, longitude } = pos.coords;
+          const stops = await getCityStops(city);
+          if (!stops.length) {
+            box.innerHTML = '<div class="suggestion-error">取得站牌資料失敗</div>';
+            return;
+          }
+
+          let best = null, bestDist = Infinity;
+          for (const s of stops) {
+            const d = haversineMeters(latitude, longitude, s.lat, s.lon);
+            if (d < bestDist) { bestDist = d; best = s; }
+          }
+
+          document.getElementById('stopName').value = best.name;
+          const distText = bestDist >= 1000
+            ? `${(bestDist / 1000).toFixed(1)} 公里`
+            : `${Math.round(bestDist)} 公尺`;
+          locateInfo = `📍 最近站牌：${best.name}（約 ${distText}）`;
+          fetchStopRoutes();
+        } catch (error) {
+          box.innerHTML = `<div class="suggestion-error">定位失敗：${error.message}</div>`;
+        }
+      }, (err) => {
+        const msg =
+          err.code === 1 ? '定位權限被拒絕，請允許瀏覽器使用您的位置' :
+          err.code === 2 ? '無法取得位置（訊號不足或無 GPS）' :
+          '定位逾時，請再試一次';
+        box.innerHTML = `<div class="suggestion-error">${msg}</div>`;
+      }, { enableHighAccuracy: true, timeout: 10000, maximumAge: 30000 });
+    }
   </script>
 </body>
 </html>
