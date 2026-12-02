@@ -1080,7 +1080,11 @@
 
           // 自動填入最近的一站
           document.getElementById('stopName').value = nearest[0].name;
-          locateInfo = `📍 最近站牌：${nearest[0].name}（約 ${fmt(nearest[0].dist)}）`;
+          const accuracy = Math.round(pos.coords.accuracy || 0);
+          const accuracyWarn = accuracy > 300
+            ? ` ⚠️ 定位誤差約 ${fmt(accuracy)}，結果可能不準（建議手動確認或改用手機）`
+            : '';
+          locateInfo = `📍 最近站牌：${nearest[0].name}（約 ${fmt(nearest[0].dist)}）${accuracyWarn}`;
 
           // 列出附近站牌供切換（避免最近的一站是終點站或不合用）
           document.getElementById('nearbyStops').innerHTML =
