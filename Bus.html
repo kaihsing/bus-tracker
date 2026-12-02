@@ -886,12 +886,19 @@
     });
 
     document.getElementById('city').addEventListener('change', () => {
-      document.getElementById('routeSuggestions').innerHTML = '';
-      document.getElementById('nearbyStops').innerHTML = '';
       selectedRoute = null;
       document.getElementById('results').innerHTML = '';
       updateRouteCountdownLabel();
+      // 已有站名時，直接用新縣市重查路線列表
+      if (document.getElementById('stopName').value.trim().length >= 2) {
+        fetchStopRoutes();
+      } else {
+        document.getElementById('routeSuggestions').innerHTML = '';
+        document.getElementById('nearbyStops').innerHTML = '';
+      }
     });
+
+    const CITY_LABELS = { Taipei: '台北市', NewTaipei: '新北市', Keelung: '基隆市' };
 
     async function fetchStopRoutes() {
       const city = document.getElementById('city').value;
@@ -950,7 +957,7 @@
       }
 
       box.innerHTML =
-        `<div class="suggestion-title">${locateInfo ? locateInfo + ' • ' : ''}「${stopName}」目前有到站資料的路線，點選查詢：</div>` +
+        `<div class="suggestion-title">${locateInfo ? locateInfo + ' • ' : ''}「${stopName}」在${CITY_LABELS[city] || city}目前有到站資料的路線，點選查詢：</div>` +
         routes.map(r =>
           `<button class="route-chip ${r === selectedRoute ? 'active' : ''}" onclick="pickRoute('${r}')">${r}</button>`
         ).join('');
