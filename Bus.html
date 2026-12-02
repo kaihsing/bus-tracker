@@ -983,6 +983,7 @@
     // ===== GPS 定位最近站牌 =====
     let stopCoordCache = null;        // 記憶體快取 { city, stops }
     const STOP_CACHE_TTL = 7 * 24 * 3600 * 1000;  // 站牌座標快取 7 天
+    const LOCATE_CITIES = ['Taipei', 'NewTaipei', 'Keelung'];
 
     function haversineMeters(lat1, lon1, lat2, lon2) {
       const R = 6371000;
@@ -1052,15 +1053,23 @@
       box.innerHTML = '<div class="suggestion-empty">📍 定位中…</div>';
       navigator.geolocation.getCurrentPosition(async (pos) => {
         try {
-          const city = document.getElementById('city').value;
           const { latitude, longitude } = pos.coords;
-          const stops = await getCityStops(city);
-          if (!stops.length) {
-            box.innerHTML = '<div class="suggestion-error">取得站牌資料失敗</div>';
-            return;
+          const selectedCity = document.getElementById('city').value;
+          const order = [selectedCity, ...LOCATE_CITIES.filter(c => c !== selectedCity)];
+
+          // 逐縣市搜尋最近的一站（先查目前選的縣市；夠近 <500m 就提前結束）
+          let best = null, bestCity = null;
+          for (const city of order) {
+            const stops = await getCityStops(city);
+            for (const s of stops) {
+              const d = haversineMeters(latitude, longitude, s.lat, s.lon);
+              if (!best || d < best.dist) { best = { ...s, dist: d }; bestCity = city; }
+            }
+            if (best && best.dist < 500) break;
           }
 
-          // 全部實體站牌算距離，取最近的 5 個「不同站名」
+          // 以最佳縣市的站牌表取最近的 5 個「不同站名」
+          const stops = await getCityStops(bestCity);
           const sorted = stops
             .map(s => ({ ...s, dist: haversineMeters(latitude, longitude, s.lat, s.lon) }))
             .sort((a, b) => a.dist - b.dist);
@@ -1078,11 +1087,14 @@
             ? `${(d / 1000).toFixed(1)} 公里`
             : `${Math.round(d)} 公尺`;
 
+          // 縣市自動切到正確的一邊，後續路線查詢才查得到
+          document.getElementById('city').value = bestCity;
+
           // 自動填入最近的一站
           document.getElementById('stopName').value = nearest[0].name;
           const accuracy = Math.round(pos.coords.accuracy || 0);
           const accuracyWarn = accuracy > 300
-            ? ` ⚠️ 定位誤差約 ${fmt(accuracy)}，結果可能不準（建議手動確認或改用手機）`
+            ? ` ⚠️ 定位誤差約 ${fmt(accuracy)}，結果可能不準（建議手動確認）`
             : '';
           locateInfo = `📍 最近站牌：${nearest[0].name}（約 ${fmt(nearest[0].dist)}）${accuracyWarn}`;
 
