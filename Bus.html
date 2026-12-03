@@ -232,6 +232,19 @@
   }
   .route-stop.bus-here .stop-name { color: #e65100; }
 
+  /* ===== 使用者選擇的站牌（GPS / 輸入）以藍綠色標示 ===== */
+  .route-stop.selected-stop {
+    background: linear-gradient(90deg, rgba(0, 172, 193, 0.16), rgba(0, 172, 193, 0.04));
+    box-shadow: inset 3px 0 0 #00acc1;
+  }
+  .route-stop.selected-stop:not(.bus-here) .stop-dot {
+    background: #00acc1;
+    box-shadow: 0 0 0 2px #00acc1;
+  }
+  .route-stop.selected-stop .stop-name { color: #00838f; }
+  /* 選中站的到站分鐘數也用藍綠色強調（進站中綠色、無資料灰色保持原樣） */
+  .route-stop.selected-stop .stop-eta:not(.arriving):not(.no-eta) { color: #0097a7; }
+
   .stop-bus {
     display: inline-flex;
     align-items: center;
@@ -260,6 +273,11 @@
   .eta-item:hover {
     background: #e9ecef;
     transform: translateX(4px);
+  }
+  /* 沒有固定站序時的備用列表：選中站同樣以藍綠色標示 */
+  .eta-item.selected-stop {
+    border-left-color: #00acc1;
+    background: rgba(0, 172, 193, 0.08);
   }
   .eta-info { flex: 1; }
   .stop-name {
@@ -454,6 +472,7 @@
     let selectedDirection = 0;   // 目前顯示的方向：0=去程、1=返程
     let lastRouteData = null;    // 最近一次查詢結果（切換方向用，不重新打 API）
     let selectedRoute = null;    // 目前點選查詢的路線（自動刷新用）
+    let lastScrolledKey = null;  // 上次自動捲動到的站（避免自動刷新時一直拉動畫面）
 
     // 單一全域計時器（每秒）
     let globalTimer = null;
@@ -701,6 +720,17 @@
       }
 
       resultsDiv.innerHTML = html;
+
+      // 自動捲動到使用者選擇的站，立即看到還有幾分鐘到站
+      // （只在查詢對象改變時捲動一次，自動刷新不拉動畫面）
+      const sel = resultsDiv.querySelector('.route-stop.selected-stop, .eta-item.selected-stop');
+      if (sel) {
+        const scrollKey = `${selectedRoute}|${selectedDirection}|${document.getElementById('stopName').value}`;
+        if (scrollKey !== lastScrolledKey) {
+          lastScrolledKey = scrollKey;
+          sel.scrollIntoView({ block: 'center', behavior: 'smooth' });
+        }
+      }
     }
 
     function switchDirection(dir) {
@@ -741,17 +771,24 @@
         if (score(e) < score(cur)) etaByUid[e.StopUID] = e;
       });
 
+      // 使用者選擇的站牌（GPS / 手動輸入）在時間軸上以不同顏色標示
+      const selectedStopName = (document.getElementById('stopName').value || '').trim();
+      const isSel = n => !!selectedStopName && !!n &&
+        (n === selectedStopName || n.includes(selectedStopName) || selectedStopName.includes(n));
+
       let html = '<div class="route-line">';
       routeStops.forEach((stop, idx) => {
         const eta = etaByUid[stop.StopUID];
         const t = eta?.EstimateTime;
         const plate = eta?.PlateNumb;
+        const stopName = stop.StopName?.Zh_tw || eta?.StopName?.Zh_tw || '未知';
 
         const classes = ['route-stop'];
         if (idx === 0) classes.push('first');
         if (idx === routeStops.length - 1) classes.push('last');
         if (plate) classes.push('bus-here');
         if (t == null || t < 0) classes.push('no-eta');
+        if (isSel(stopName)) classes.push('selected-stop');
 
         let etaHtml;
         if (t == null || t < 0) {
@@ -766,13 +803,11 @@
           ? `<span class="stop-bus">🚌 ${plate}</span>`
           : '<span></span>';
 
-        const stopName = stop.StopName?.Zh_tw || eta?.StopName?.Zh_tw || '未知';
-
         html += `
           <div class="${classes.join(' ')}">
             ${etaHtml}
             <div class="stop-node"><span class="stop-dot"></span></div>
-            <div class="stop-name">${stopName}</div>
+            <div class="stop-name">${isSel(stopName) ? '📍 ' : ''}${stopName}</div>
             <div class="stop-bus-cell">${busHtml}</div>
           </div>
         `;
@@ -790,6 +825,11 @@
         ? ` • <span class="plate-number">${eta.PlateNumb}</span>`
         : '';
 
+      // 與時間軸一致：使用者選擇的站牌以藍綠色標示
+      const selectedStopName = (document.getElementById('stopName').value || '').trim();
+      const isSel = !!selectedStopName && !!stopName &&
+        (stopName === selectedStopName || stopName.includes(selectedStopName) || selectedStopName.includes(stopName));
+
       if (t == null || t < 0) {
         timeText = '無資料';
         timeClass = 'no-data';
@@ -803,9 +843,9 @@
       }
 
       return `
-        <div class="eta-item">
+        <div class="eta-item${isSel ? ' selected-stop' : ''}">
           <div class="eta-info">
-            <div class="stop-name">${stopName}</div>
+            <div class="stop-name">${isSel ? '📍 ' : ''}${stopName}</div>
             <div class="route-info">${routeName}${plateNum}</div>
           </div>
           <div class="eta-time ${timeClass}">${timeText}</div>
