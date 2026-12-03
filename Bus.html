@@ -580,7 +580,10 @@
           }
           if (stopResponse.ok) {
             const stopData = await stopResponse.json();
+            // ⚠️ TDX 路徑參數是「包含」比對：查 53 會回 536、253、531、53、539…，
+            //    必須過濾只取路線名完全相符者，否則站序會被其他路線覆蓋
             stopData.forEach(route => {
+              if (route.RouteName?.Zh_tw !== routeName) return;
               if (route.Direction === 0) {
                 routeStops.dir0 = route.Stops || [];
                 if (routeStops.dir0.length > 0) {
@@ -617,7 +620,8 @@
         if (!etaResponse.ok) {
           throw new Error(`API 錯誤 ${etaResponse.status}`);
         }
-        let etaData = await etaResponse.json();
+        let etaData = (await etaResponse.json())
+          .filter(e => e.RouteName?.Zh_tw === routeName);   // 過濾同名誤比對的其他路線（如 53 混入 536/539）
 
         const rtUrl =
           `https://tdx.transportdata.tw/api/basic/v2/Bus/RealTimeNearStop/City/${city}/${encodeURIComponent(routeName)}?$format=JSON`;
@@ -701,7 +705,8 @@
               // 補載完成前若已切換查詢/路線，捨棄這次結果
               if (seq !== searchSeq || selectedRoute !== routeName) return;
               if (rtResponse.ok) {
-                const rtData = await rtResponse.json();
+                const rtData = (await rtResponse.json())
+                  .filter(rt => rt.RouteName?.Zh_tw === routeName);   // 只留本路線的車輛
                 rtDataCache[rtKey] = { ts: Date.now(), data: rtData };
                 renderWith(rtData);
               } else if (cachedRt) {
