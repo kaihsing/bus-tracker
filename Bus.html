@@ -480,6 +480,11 @@
     let routeCountdown = REFRESH_INTERVAL;
     let routeQueryCooldownUntil = 0;  // 遇到 429 後的自動刷新冷卻期限
 
+    // ===== 降載：TDX 基礎會員限 5 次/分/金鑰，減少每次刷新的 API 呼叫數 =====
+    const RT_REFRESH_EVERY = 3;       // RealTimeNearStop 每 N 次查詢才打一次（車號為輔助資訊，允許略舊）
+    let rtQueryCount = 0;             // 查詢計數（配合 RT_REFRESH_EVERY 決定本次是否更新車牌）
+    let rtDataCache = {};             // 車牌資料快取：city_route -> { ts, data }
+
     async function getValidToken() {
       const now = Date.now();
       if (tokenData && tokenData.expiry > now) {
@@ -583,18 +588,29 @@
 
         const rtUrl =
           `https://tdx.transportdata.tw/api/basic/v2/Bus/RealTimeNearStop/City/${city}/${encodeURIComponent(routeName)}?$format=JSON`;
-        const rtResponse = await fetch(rtUrl, {
-          headers: {
-            'Authorization': `Bearer ${token}`,
-            'Accept': 'application/json'
-          }
-        });
+        // 降載：每 N 次查詢才更新一次車牌，其餘沿用快取（失敗時也退回快取）
+        rtQueryCount++;
+        const rtKey = `${city}_${routeName}`;
+        const cachedRt = rtDataCache[rtKey];
         let rtData = [];
-        if (rtResponse.status === 429) {
-          routeQueryCooldownUntil = Date.now() + 90000;
-        }
-        if (rtResponse.ok) {
-          rtData = await rtResponse.json();
+        if (!cachedRt || rtQueryCount % RT_REFRESH_EVERY === 1) {
+          const rtResponse = await fetch(rtUrl, {
+            headers: {
+              'Authorization': `Bearer ${token}`,
+              'Accept': 'application/json'
+            }
+          });
+          if (rtResponse.status === 429) {
+            routeQueryCooldownUntil = Date.now() + 90000;
+          }
+          if (rtResponse.ok) {
+            rtData = await rtResponse.json();
+            rtDataCache[rtKey] = { ts: Date.now(), data: rtData };
+          } else if (cachedRt) {
+            rtData = cachedRt.data;
+          }
+        } else {
+          rtData = cachedRt.data;
         }
 
         // 合併車牌與站序
@@ -914,6 +930,18 @@
     // ===== 站牌路線建議：輸入站名後列出該站所有路線 =====
     let suggestionTimer = null;
     let stopRouteCache = {};
+    const STOP_ROUTE_CACHE_TTL = 24 * 3600 * 1000;  // 建議查詢結果 localStorage 快取 24 小時
+
+    // 建議查詢（全城市 ETA + contains）是最重的請求，結果存 localStorage 跨工作階段沿用
+    function loadCachedRoutes(lsKey) {
+      try {
+        const c = JSON.parse(localStorage.getItem(lsKey) || 'null');
+        if (c && Date.now() - c.ts < STOP_ROUTE_CACHE_TTL && Array.isArray(c.routes) && c.routes.length) {
+          return c.routes;
+        }
+      } catch (e) { /* 快取壞掉就算了 */ }
+      return null;
+    }
     let pendingRouteQuery = null;   // 進行中的查詢 key（避免重複發送）
     let locateInfo = '';            // GPS 定位結果（併入建議列表標題）
     const routeQueryCooldown = {};  // 429 後的冷卻：key -> 失敗時間
@@ -961,6 +989,7 @@
       }
 
       let routes = stopRouteCache[key];
+      if (!routes) routes = loadCachedRoutes(`busStopRoutes_${key}`);
       if (!routes) {
         pendingRouteQuery = key;
         try {
@@ -983,6 +1012,14 @@
           const data = await response.json();
           routes = [...new Set(data.map(d => d.RouteName?.Zh_tw).filter(Boolean))].sort();
           stopRouteCache[key] = routes;
+          if (routes.length > 0) {
+            try {
+              localStorage.setItem(
+                `busStopRoutes_${key}`,
+                JSON.stringify({ ts: Date.now(), routes })
+              );
+            } catch (e) { /* 空間不足就算了，還有記憶體快取 */ }
+          }
         } catch (error) {
           box.innerHTML = `<div class="suggestion-error">查詢路線失敗：${error.message}</div>`;
           return;

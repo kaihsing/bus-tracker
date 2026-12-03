@@ -14,7 +14,7 @@ A real-time bus tracker powered by Taiwan MOTC TDX. Query by stop name or GPS lo
 - **去程 / 返程切換**：雙向路線可用上方按鈕切換方向；某方向無資料時自動跳到有資料的一邊。
 - **選中站醒目標示**：GPS 選取或手動輸入的站牌，在時間軸上以藍綠色底色、📍 標記與藍綠色到站分鐘數標示，並自動捲動到該站，立即看出還有幾分鐘到站。
 - **自動重新整理**：選定路線後每 60 秒自動重查；頁面切到背景時暫停倒數以節省 TDX 配額，回到前景立即刷新。遇到 HTTP 429 時自動暫停 90 秒並顯示恢復倒數。
-- **多層快取**：路線站序 / 終點站資訊存在前端記憶體；站牌座標存在 localStorage（7 天）；TDX access token 由後端檔案快取。減少重複請求、避免踩限流。
+- **多層快取**：路線站序 / 終點站資訊存在前端記憶體；站牌座標存在 localStorage（7 天）；站牌路線建議查詢結果存在 localStorage（24 小時）；車牌資料（RealTimeNearStop）每 3 次查詢才更新一次；TDX access token 由後端檔案快取。降低請求頻率、避免踩限流（TDX 基礎會員限 5 次/分/金鑰）。
 
 ## 支援城市 Currently supported cities
 
