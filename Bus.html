@@ -484,6 +484,37 @@
     const RT_REFRESH_EVERY = 3;       // RealTimeNearStop 每 N 次查詢才打一次（車號為輔助資訊，允許略舊）
     let rtQueryCount = 0;             // 查詢計數（配合 RT_REFRESH_EVERY 決定本次是否更新車牌）
     let rtDataCache = {};             // 車牌資料快取：city_route -> { ts, data }
+    let searchSeq = 0;                // 查詢序號：背景補載完成時若已切換查詢則捨棄
+
+    // 自行限流：60 秒滾動視窗最多 TDX_CALL_BUDGET 次，超過時排隊等待而非吃 429
+    // （官方上限 5 次/分/金鑰，留 1 次餘額；額度存 localStorage，跨分頁共用）
+    const TDX_CALL_BUDGET = 4;
+    const TDX_WINDOW_MS = 60000;
+    const TDX_CALLLOG_KEY = 'tdx_call_log_v1';
+
+    function tdxRecentCalls() {
+      const now = Date.now();
+      try {
+        const list = JSON.parse(localStorage.getItem(TDX_CALLLOG_KEY) || '[]');
+        if (Array.isArray(list)) return list.filter(t => now - t < TDX_WINDOW_MS);
+      } catch (e) { /* 資料壞掉就當作空 */ }
+      return [];
+    }
+
+    async function tdxThrottle() {
+      for (;;) {
+        const now = Date.now();
+        const times = tdxRecentCalls();
+        if (times.length < TDX_CALL_BUDGET) {
+          times.push(now);
+          try { localStorage.setItem(TDX_CALLLOG_KEY, JSON.stringify(times)); } catch (e) {}
+          return;
+        }
+        // 等 最舊的一筆 滑出視窗再重查（每次最多等 10 秒，避免無限卡死）
+        const wait = Math.min(TDX_WINDOW_MS - (now - times[0]) + 250, 10000);
+        await new Promise(r => setTimeout(r, Math.max(wait, 250)));
+      }
+    }
 
     async function getValidToken() {
       const now = Date.now();
@@ -536,6 +567,7 @@
           console.log('🔄 查詢路線站點...');
           const stopUrl =
             `https://tdx.transportdata.tw/api/basic/v2/Bus/StopOfRoute/City/${city}/${encodeURIComponent(routeName)}?$format=JSON`;
+          await tdxThrottle();   // 自行限流：排隊等額度，而非直接吃 429
           const stopResponse = await fetch(stopUrl, {
             headers: {
               'Authorization': `Bearer ${token}`,
@@ -571,6 +603,7 @@
 
         const etaUrl =
           `https://tdx.transportdata.tw/api/basic/v2/Bus/EstimatedTimeOfArrival/City/${city}/${encodeURIComponent(routeName)}?$format=JSON`;
+        await tdxThrottle();   // 自行限流：排隊等額度，而非直接吃 429
         const etaResponse = await fetch(etaUrl, {
           headers: {
             'Authorization': `Bearer ${token}`,
@@ -588,88 +621,98 @@
 
         const rtUrl =
           `https://tdx.transportdata.tw/api/basic/v2/Bus/RealTimeNearStop/City/${city}/${encodeURIComponent(routeName)}?$format=JSON`;
-        // 降載：每 N 次查詢才更新一次車牌，其餘沿用快取（失敗時也退回快取）
+        // 降載：車號（RealTimeNearStop）改為背景補載——先用 ETA 渲染時間軸，
+        // 車號排到額度、載入完成後再重繪，不阻擋畫面
         rtQueryCount++;
         const rtKey = `${city}_${routeName}`;
         const cachedRt = rtDataCache[rtKey];
-        let rtData = [];
-        if (!cachedRt || rtQueryCount % RT_REFRESH_EVERY === 1) {
-          const rtResponse = await fetch(rtUrl, {
-            headers: {
-              'Authorization': `Bearer ${token}`,
-              'Accept': 'application/json'
+        const needRtFetch = !cachedRt || rtQueryCount % RT_REFRESH_EVERY === 1;
+        const seq = ++searchSeq;
+
+        // 合併車牌與站序後渲染
+        const renderWith = (rtData) => {
+          let merged = etaData.map(eta => {
+            const match = rtData.find(
+              rt => rt.StopUID === eta.StopUID && rt.Direction === eta.Direction
+            );
+            let stopSequence = 999;
+            const stops = eta.Direction === 0 ? routeStops.dir0 : routeStops.dir1;
+            const stopIndex = stops.findIndex(s => s.StopUID === eta.StopUID);
+            if (stopIndex >= 0) stopSequence = stopIndex;
+            return {
+              ...eta,
+              PlateNumb: match?.PlateNumb || null,
+              StopSequence: stopSequence
+            };
+          });
+
+          // 同車牌只保留最近站點
+          const plateToMinTime = {};
+          merged.forEach(eta => {
+            if (eta.PlateNumb && eta.EstimateTime != null && eta.EstimateTime >= 0) {
+              if (
+                !plateToMinTime[eta.PlateNumb] ||
+                eta.EstimateTime < plateToMinTime[eta.PlateNumb].time
+              ) {
+                plateToMinTime[eta.PlateNumb] = {
+                  time: eta.EstimateTime,
+                  stopUID: eta.StopUID,
+                  direction: eta.Direction
+                };
+              }
             }
           });
-          if (rtResponse.status === 429) {
-            routeQueryCooldownUntil = Date.now() + 90000;
-          }
-          if (rtResponse.ok) {
-            rtData = await rtResponse.json();
-            rtDataCache[rtKey] = { ts: Date.now(), data: rtData };
-          } else if (cachedRt) {
-            rtData = cachedRt.data;
-          }
+
+          merged = merged.map(eta => {
+            if (eta.PlateNumb) {
+              const nearest = plateToMinTime[eta.PlateNumb];
+              if (nearest &&
+                (eta.StopUID !== nearest.stopUID || eta.Direction !== nearest.direction)) {
+                return { ...eta, PlateNumb: null };
+              }
+            }
+            for (const [plate, info] of Object.entries(plateToMinTime)) {
+              if (eta.StopUID === info.stopUID &&
+                  eta.Direction === info.direction &&
+                  !eta.PlateNumb) {
+                eta.PlateNumb = plate;
+              }
+            }
+            return eta;
+          });
+
+          console.log('🚌 修正後有車牌的站:', merged.filter(e => e.PlateNumb));
+          displayResults(merged, routeInfo, routeStops);
+        };
+
+        if (needRtFetch) {
+          renderWith([]);   // 先渲染到站時間（車號稍後補上）
+          tdxThrottle()
+            .then(() => fetch(rtUrl, {
+              headers: {
+                'Authorization': `Bearer ${token}`,
+                'Accept': 'application/json'
+              }
+            }))
+            .then(async (rtResponse) => {
+              if (rtResponse.status === 429) {
+                routeQueryCooldownUntil = Date.now() + 90000;
+              }
+              // 補載完成前若已切換查詢/路線，捨棄這次結果
+              if (seq !== searchSeq || selectedRoute !== routeName) return;
+              if (rtResponse.ok) {
+                const rtData = await rtResponse.json();
+                rtDataCache[rtKey] = { ts: Date.now(), data: rtData };
+                renderWith(rtData);
+              } else if (cachedRt) {
+                renderWith(cachedRt.data);
+              }
+            })
+            .catch(() => { /* 車號載入失敗就算了，ETA 畫面已在 */ });
         } else {
-          rtData = cachedRt.data;
+          renderWith(cachedRt.data);
         }
 
-        // 合併車牌與站序
-        etaData = etaData.map(eta => {
-          const match = rtData.find(
-            rt => rt.StopUID === eta.StopUID && rt.Direction === eta.Direction
-          );
-          let stopSequence = 999;
-          const stops = eta.Direction === 0 ? routeStops.dir0 : routeStops.dir1;
-          const stopIndex = stops.findIndex(s => s.StopUID === eta.StopUID);
-          if (stopIndex >= 0) stopSequence = stopIndex;
-          return {
-            ...eta,
-            PlateNumb: match?.PlateNumb || null,
-            StopSequence: stopSequence
-          };
-        });
-
-        // 同車牌只保留最近站點
-        const plateToMinTime = {};
-        etaData.forEach(eta => {
-          if (eta.PlateNumb && eta.EstimateTime != null && eta.EstimateTime >= 0) {
-            if (
-              !plateToMinTime[eta.PlateNumb] ||
-              eta.EstimateTime < plateToMinTime[eta.PlateNumb].time
-            ) {
-              plateToMinTime[eta.PlateNumb] = {
-                time: eta.EstimateTime,
-                stopUID: eta.StopUID,
-                direction: eta.Direction
-              };
-            }
-          }
-        });
-
-        etaData = etaData.map(eta => {
-          if (eta.PlateNumb) {
-            const nearest = plateToMinTime[eta.PlateNumb];
-            if (nearest &&
-              (eta.StopUID !== nearest.stopUID || eta.Direction !== nearest.direction)) {
-              return { ...eta, PlateNumb: null };
-            }
-          }
-          for (const [plate, info] of Object.entries(plateToMinTime)) {
-            if (eta.StopUID === info.stopUID &&
-                eta.Direction === info.direction &&
-                !eta.PlateNumb) {
-              eta.PlateNumb = plate;
-            }
-          }
-          return eta;
-        });
-
-        console.log(
-          '🚌 修正後有車牌的站:',
-          etaData.filter(e => e.PlateNumb)
-        );
-
-        displayResults(etaData, routeInfo, routeStops);
         showStatus(`查詢成功！共 ${etaData.length} 筆資料`, 'success');
 
         // 查詢完成後重置路線倒數
@@ -997,6 +1040,7 @@
           const url =
             `https://tdx.transportdata.tw/api/basic/v2/Bus/EstimatedTimeOfArrival/City/${city}?` +
             `$filter=contains(StopName/Zh_tw,'${encodeURIComponent(stopName)}')&$format=JSON`;
+          await tdxThrottle();   // 自行限流：排隊等額度，而非直接吃 429
           const response = await fetch(url, {
             headers: {
               'Authorization': `Bearer ${token}`,
@@ -1099,6 +1143,7 @@
       const url =
         `https://tdx.transportdata.tw/api/basic/v2/Bus/Stop/City/${city}` +
         `?$select=StopUID,StopName,StopPosition&$format=JSON`;
+      await tdxThrottle();   // 自行限流：排隊等額度，而非直接吃 429
       const response = await fetch(url, {
         headers: {
           'Authorization': `Bearer ${token}`,
