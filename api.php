@@ -131,7 +131,7 @@ if ($action !== 'token') {
     exit;
 }
 
-$cached = loadCachedToken($cacheFile);
+$cached = (isset($_GET['refresh']) && $_GET['refresh'] == '1') ? null : loadCachedToken($cacheFile);
 if ($cached) {
     $remaining = intval($cached['expiry']) - time();
     echo json_encode([
