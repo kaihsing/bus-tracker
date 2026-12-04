@@ -486,11 +486,12 @@
     let rtDataCache = {};             // 車牌資料快取：city_route -> { ts, data }
     let searchSeq = 0;                // 查詢序號：背景補載完成時若已切換查詢則捨棄
 
-    // 自行限流：60 秒滾動視窗最多 TDX_CALL_BUDGET 次，超過時排隊等待而非吃 429
-    // （官方上限 5 次/分/金鑰，留 1 次餘額；額度存 localStorage，跨分頁共用）
-    const TDX_CALL_BUDGET = 4;
+    // 自行限流：60 秒滾動視窗，每把金鑰上限 TDX_CALL_BUDGET_PER_KEY 次，超過時排隊等待而非吃 429
+    // （官方 5 次/分/金鑰，留 1 次餘額；金鑰組數由 api.php 回報，額度存 localStorage 跨分頁共用）
+    const TDX_CALL_BUDGET_PER_KEY = 4;
     const TDX_WINDOW_MS = 60000;
     const TDX_CALLLOG_KEY = 'tdx_call_log_v1';
+    let tdxKeyCount = 1;             // api.php 回報的金鑰組數（第一次取 token 後更新）
 
     function tdxRecentCalls() {
       const now = Date.now();
@@ -502,10 +503,11 @@
     }
 
     async function tdxThrottle() {
+      const budget = TDX_CALL_BUDGET_PER_KEY * Math.max(1, tdxKeyCount);
       for (;;) {
         const now = Date.now();
         const times = tdxRecentCalls();
-        if (times.length < TDX_CALL_BUDGET) {
+        if (times.length < budget) {
           times.push(now);
           try { localStorage.setItem(TDX_CALLLOG_KEY, JSON.stringify(times)); } catch (e) {}
           return;
@@ -526,6 +528,7 @@
         if (!data.success) {
           throw new Error(data.error || 'Token 取得失敗');
         }
+        if (data.key_count) tdxKeyCount = data.key_count;
         return data.access_token;
       } catch (error) {
         console.error('Token 錯誤:', error);

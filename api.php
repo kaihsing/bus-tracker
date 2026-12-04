@@ -137,7 +137,8 @@ if ($cached) {
     echo json_encode([
         'success' => true,
         'access_token' => $cached['access_token'],
-        'expires_in' => $remaining
+        'expires_in' => $remaining,
+        'key_count' => count($credentialSets)
     ]);
     exit;
 }
@@ -158,6 +159,7 @@ $remaining = intval($saved['expiry']) - time();
 echo json_encode([
     'success' => true,
     'access_token' => $saved['access_token'],
-    'expires_in' => $remaining
+    'expires_in' => $remaining,
+    'key_count' => count($credentialSets)
 ]);
 ?>
