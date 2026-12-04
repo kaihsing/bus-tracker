@@ -533,10 +533,11 @@
       }
     }
 
-    async function searchBus(routeName) {
+    async function searchBus(routeName, cityOverride) {
       // 由站牌建議點選時帶入路線；自動刷新時沿用目前選取的路線
       if (typeof routeName !== 'string' || !routeName) routeName = selectedRoute;
-      const city = document.getElementById('city').value;
+      // 路線的註冊縣市優先（跨市路線可能與下拉選單不同），否則用下拉選單的縣市
+      const city = cityOverride || selectedRouteCity || document.getElementById('city').value;
 
       if (!routeName) {
         showStatus('請先輸入站牌名稱，再點選路線', 'error');
@@ -973,6 +974,8 @@
     // ===== 站牌路線建議：輸入站名後列出該站所有路線 =====
     let suggestionTimer = null;
     let stopRouteCache = {};
+    let routeCityMap = {};          // 建議列表：路線名 → 註冊縣市（跨市路線只登記單一城市）
+    let selectedRouteCity = null;   // 目前選取路線的註冊縣市（自動刷新沿用）
     const STOP_ROUTE_CACHE_TTL = 24 * 3600 * 1000;  // 建議查詢結果 localStorage 快取 24 小時
 
     // 建議查詢（全城市 ETA + contains）是最重的請求，結果存 localStorage 跨工作階段沿用
@@ -998,6 +1001,7 @@
 
     document.getElementById('city').addEventListener('change', () => {
       selectedRoute = null;
+      selectedRouteCity = null;
       document.getElementById('results').innerHTML = '';
       updateRouteCountdownLabel();
       // 已有站名時，直接用新縣市重查路線列表
@@ -1010,6 +1014,7 @@
     });
 
     const CITY_LABELS = { Taipei: '台北市', NewTaipei: '新北市', Keelung: '基隆市' };
+    const SUPPORTED_CITIES = ['Taipei', 'NewTaipei', 'Keelung'];
 
     async function fetchStopRoutes() {
       const city = document.getElementById('city').value;
@@ -1020,55 +1025,78 @@
         return;
       }
 
-      const key = `${city}_${stopName}`;
-
       // 429 後 60 秒內不重複查詢
-      if (routeQueryCooldown[key] && Date.now() - routeQueryCooldown[key] < 60000) {
+      if (routeQueryCooldown[stopName] && Date.now() - routeQueryCooldown[stopName] < 60000) {
         return;
       }
       // 同一個查詢正在進行中，不重複發送
-      if (pendingRouteQuery === key) {
+      if (pendingRouteQuery === stopName) {
         return;
       }
 
-      let routes = stopRouteCache[key];
-      if (!routes) routes = loadCachedRoutes(`busStopRoutes_${key}`);
-      if (!routes) {
-        pendingRouteQuery = key;
+      // ⚠️ 跨市聯營路線在 TDX 只登記在單一城市（如 235 掛台北市、99 掛新北市），
+      //    只查目前縣市會漏路線 → 三個縣市都查，合併後記住每條路線的註冊縣市
+      const citiesToQuery = [city, ...SUPPORTED_CITIES.filter(c => c !== city)];
+      const perCity = {};
+      const needQuery = [];
+      for (const c of citiesToQuery) {
+        const ck = `${c}_${stopName}`;
+        let routes = stopRouteCache[ck] || loadCachedRoutes(`busStopRoutes_${ck}`);
+        if (routes) perCity[c] = routes; else needQuery.push(c);
+      }
+
+      if (needQuery.length > 0) {
+        pendingRouteQuery = stopName;
         try {
           const token = await getValidToken();
-          const url =
-            `https://tdx.transportdata.tw/api/basic/v2/Bus/EstimatedTimeOfArrival/City/${city}?` +
-            `$filter=contains(StopName/Zh_tw,'${encodeURIComponent(stopName)}')&$format=JSON`;
-          await tdxThrottle();   // 自行限流：排隊等額度，而非直接吃 429
-          const response = await fetch(url, {
-            headers: {
-              'Authorization': `Bearer ${token}`,
-              'Accept': 'application/json'
+          for (const c of needQuery) {
+            const ck = `${c}_${stopName}`;
+            const url =
+              `https://tdx.transportdata.tw/api/basic/v2/Bus/EstimatedTimeOfArrival/City/${c}?` +
+              `$filter=contains(StopName/Zh_tw,'${encodeURIComponent(stopName)}')&$format=JSON`;
+            await tdxThrottle();   // 自行限流：排隊等額度，而非直接吃 429
+            const response = await fetch(url, {
+              headers: {
+                'Authorization': `Bearer ${token}`,
+                'Accept': 'application/json'
+              }
+            });
+            if (response.status === 429) {
+              routeQueryCooldown[stopName] = Date.now();
+              box.innerHTML = '<div class="suggestion-error">請求過於頻繁，請稍後再試</div>';
+              return;
             }
-          });
-          if (response.status === 429) {
-            routeQueryCooldown[key] = Date.now();
-            box.innerHTML = '<div class="suggestion-error">請求過於頻繁，請稍後再試</div>';
-            return;
-          }
-          if (!response.ok) throw new Error(`API 錯誤 ${response.status}`);
-          const data = await response.json();
-          routes = [...new Set(data.map(d => d.RouteName?.Zh_tw).filter(Boolean))].sort();
-          stopRouteCache[key] = routes;
-          if (routes.length > 0) {
-            try {
-              localStorage.setItem(
-                `busStopRoutes_${key}`,
-                JSON.stringify({ ts: Date.now(), routes })
-              );
-            } catch (e) { /* 空間不足就算了，還有記憶體快取 */ }
+            if (!response.ok) throw new Error(`API 錯誤 ${response.status}`);
+            const data = await response.json();
+            const routes = [...new Set(data.map(d => d.RouteName?.Zh_tw).filter(Boolean))].sort();
+            stopRouteCache[ck] = routes;
+            if (routes.length > 0) {
+              try {
+                localStorage.setItem(
+                  `busStopRoutes_${ck}`,
+                  JSON.stringify({ ts: Date.now(), routes })
+                );
+              } catch (e) { /* 空間不足就算了，還有記憶體快取 */ }
+            }
+            perCity[c] = routes;
           }
         } catch (error) {
           box.innerHTML = `<div class="suggestion-error">查詢路線失敗：${error.message}</div>`;
           return;
         } finally {
-          if (pendingRouteQuery === key) pendingRouteQuery = null;
+          if (pendingRouteQuery === stopName) pendingRouteQuery = null;
+        }
+      }
+
+      // 合併各縣市路線：目前縣市優先在前，同名路線只出現一次
+      routeCityMap = {};
+      const routes = [];
+      for (const c of citiesToQuery) {
+        for (const r of (perCity[c] || [])) {
+          if (!(r in routeCityMap)) {
+            routeCityMap[r] = c;
+            routes.push(r);
+          }
         }
       }
 
@@ -1078,7 +1106,7 @@
       }
 
       box.innerHTML =
-        `<div class="suggestion-title">${locateInfo ? locateInfo + ' • ' : ''}「${stopName}」在${CITY_LABELS[city] || city}目前有到站資料的路線，點選查詢：</div>` +
+        `<div class="suggestion-title">${locateInfo ? locateInfo + ' • ' : ''}「${stopName}」目前有到站資料的路線（含跨市路線），點選查詢：</div>` +
         routes.map(r =>
           `<button class="route-chip ${r === selectedRoute ? 'active' : ''}" onclick="pickRoute('${r}')">${r}</button>`
         ).join('');
@@ -1087,10 +1115,12 @@
     // 點選路線 → 直接查詢該路線的完整狀態
     function pickRoute(route) {
       selectedRoute = route;
+      // 用該路線的註冊縣市查詢（可能與下拉選單不同，如 235 掛台北市）
+      selectedRouteCity = routeCityMap[route] || document.getElementById('city').value;
       document.querySelectorAll('.route-chip').forEach(c =>
         c.classList.toggle('active', c.textContent.trim() === route)
       );
-      searchBus(route);
+      searchBus(route, selectedRouteCity);
     }
 
     // 從附近站牌列表點選 → 改查該站的路線
