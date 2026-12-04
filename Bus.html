@@ -502,7 +502,16 @@
       return [];
     }
 
-    async function tdxThrottle() {
+    // 額度登記序列化：平行請求同時登記會互相覆蓋 localStorage 帳目（少記→超額），
+    // 用 promise 鏈把「檢查+登記」排成一隊；排隊只影響登記瞬間，等待額度時才佔住鏈
+    let tdxGrantChain = Promise.resolve();
+    function tdxThrottle() {
+      const grant = tdxGrantChain.then(() => tdxGrantSlot());
+      tdxGrantChain = grant.catch(() => {});
+      return grant;
+    }
+
+    async function tdxGrantSlot() {
       const budget = TDX_CALL_BUDGET_PER_KEY * Math.max(1, tdxKeyCount);
       for (;;) {
         const now = Date.now();
@@ -558,14 +567,20 @@
         let routeStops = { dir0: [], dir1: [] };
         let routeInfo = { dir0: '終點站', dir1: '終點站' };
 
-        if (routeInfoCache[cacheKey]) {
-          routeStops = routeInfoCache[cacheKey].stops;
-          routeInfo = routeInfoCache[cacheKey].info;
-          console.log('✅ 使用快取的路線資訊');
-        } else {
+        const stopUrl =
+          `https://tdx.transportdata.tw/api/basic/v2/Bus/StopOfRoute/City/${city}/${encodeURIComponent(routeName)}?$format=JSON`;
+        const etaUrl =
+          `https://tdx.transportdata.tw/api/basic/v2/Bus/EstimatedTimeOfArrival/City/${city}/${encodeURIComponent(routeName)}?$format=JSON`;
+
+        // 站序與 ETA 互相獨立，「平行」查詢（各自排隊等額度），總等待時間取較慢者而非兩者相加
+        const stopTask = (async () => {
+          if (routeInfoCache[cacheKey]) {
+            routeStops = routeInfoCache[cacheKey].stops;
+            routeInfo = routeInfoCache[cacheKey].info;
+            console.log('✅ 使用快取的路線資訊');
+            return;
+          }
           console.log('🔄 查詢路線站點...');
-          const stopUrl =
-            `https://tdx.transportdata.tw/api/basic/v2/Bus/StopOfRoute/City/${city}/${encodeURIComponent(routeName)}?$format=JSON`;
           await tdxThrottle();   // 自行限流：排隊等額度，而非直接吃 429
           const stopResponse = await fetch(stopUrl, {
             headers: {
@@ -601,26 +616,29 @@
             routeInfoCache[cacheKey] = { stops: routeStops, info: routeInfo };
             console.log('✅ 已快取路線資訊');
           }
-        }
+        })();
 
-        const etaUrl =
-          `https://tdx.transportdata.tw/api/basic/v2/Bus/EstimatedTimeOfArrival/City/${city}/${encodeURIComponent(routeName)}?$format=JSON`;
-        await tdxThrottle();   // 自行限流：排隊等額度，而非直接吃 429
-        const etaResponse = await fetch(etaUrl, {
-          headers: {
-            'Authorization': `Bearer ${token}`,
-            'Accept': 'application/json'
+        const etaTask = (async () => {
+          await tdxThrottle();   // 自行限流：排隊等額度，而非直接吃 429
+          const etaResponse = await fetch(etaUrl, {
+            headers: {
+              'Authorization': `Bearer ${token}`,
+              'Accept': 'application/json'
+            }
+          });
+          if (etaResponse.status === 429) {
+            routeQueryCooldownUntil = Date.now() + 90000;   // 429：暫停自動刷新 90 秒
+            throw new Error('請求過於頻繁，已暫停自動更新 90 秒');
           }
+          if (!etaResponse.ok) {
+            throw new Error(`API 錯誤 ${etaResponse.status}`);
+          }
+          return (await etaResponse.json())
+            .filter(e => e.RouteName?.Zh_tw === routeName);   // 過濾同名誤比對的其他路線（如 53 混入 536/539）
         });
-        if (etaResponse.status === 429) {
-          routeQueryCooldownUntil = Date.now() + 90000;   // 429：暫停自動刷新 90 秒
-          throw new Error('請求過於頻繁，已暫停自動更新 90 秒');
-        }
-        if (!etaResponse.ok) {
-          throw new Error(`API 錯誤 ${etaResponse.status}`);
-        }
-        let etaData = (await etaResponse.json())
-          .filter(e => e.RouteName?.Zh_tw === routeName);   // 過濾同名誤比對的其他路線（如 53 混入 536/539）
+
+        let etaData;
+        [, etaData] = await Promise.all([stopTask, etaTask()]);
 
         const rtUrl =
           `https://tdx.transportdata.tw/api/basic/v2/Bus/RealTimeNearStop/City/${city}/${encodeURIComponent(routeName)}?$format=JSON`;
@@ -976,19 +994,31 @@
 
     // ===== 站牌路線建議：輸入站名後列出該站所有路線 =====
     let suggestionTimer = null;
-    let stopRouteCache = {};
+    const stopRawCache = {};        // city -> Map(查詢字串 -> [{name, route}])：原始建議資料，供前綴重用
     let routeCityMap = {};          // 建議列表：路線名 → 註冊縣市（跨市路線只登記單一城市）
     let selectedRouteCity = null;   // 目前選取路線的註冊縣市（自動刷新沿用）
     const STOP_ROUTE_CACHE_TTL = 24 * 3600 * 1000;  // 建議查詢結果 localStorage 快取 24 小時
 
-    // 建議查詢（全城市 ETA + contains）是最重的請求，結果存 localStorage 跨工作階段沿用
-    function loadCachedRoutes(lsKey) {
+    function loadCachedEntries(lsKey) {
       try {
         const c = JSON.parse(localStorage.getItem(lsKey) || 'null');
-        if (c && Date.now() - c.ts < STOP_ROUTE_CACHE_TTL && Array.isArray(c.routes) && c.routes.length) {
-          return c.routes;
-        }
+        if (c && Date.now() - c.ts < STOP_ROUTE_CACHE_TTL && Array.isArray(c.entries)) return c.entries;
       } catch (e) { /* 快取壞掉就算了 */ }
+      return null;
+    }
+
+    // 前綴重用：查過「海山」就不必再查「海山里」——原始資料含 StopName，
+    // 在本機用 includes 過濾，結果等同 TDX contains(查詢字串)
+    function rawCacheLookup(city, query) {
+      const m = stopRawCache[city];
+      if (!m) return null;
+      for (const [q, entries] of m) {
+        if (query.startsWith(q)) {
+          const filtered = entries.filter(e => e.name.includes(query));
+          m.set(query, filtered);   // 存下來供更長的查詢重用
+          return filtered;
+        }
+      }
       return null;
     }
     let pendingRouteQuery = null;   // 進行中的查詢 key（避免重複發送）
@@ -1038,54 +1068,78 @@
       }
 
       // ⚠️ 跨市聯營路線在 TDX 只登記在單一城市（如 235 掛台北市、99 掛新北市），
-      //    只查目前縣市會漏路線 → 三個縣市都查，合併後記住每條路線的註冊縣市
+      //    只查目前縣市會漏路線 → 三個縣市都查（平行），合併後記住每條路線的註冊縣市
       const citiesToQuery = [city, ...SUPPORTED_CITIES.filter(c => c !== city)];
-      const perCity = {};
+      const perCity = {};      // city -> entries（StopName 已符合 stopName 的原始資料）
       const needQuery = [];
       for (const c of citiesToQuery) {
-        const ck = `${c}_${stopName}`;
-        let routes = stopRouteCache[ck] || loadCachedRoutes(`busStopRoutes_${ck}`);
-        if (routes) perCity[c] = routes; else needQuery.push(c);
+        const cached = rawCacheLookup(c, stopName);
+        if (cached) { perCity[c] = cached; continue; }
+        const stored = loadCachedEntries(`busStopRoutes_v2_${c}_${stopName}`);
+        if (stored) {
+          stopRawCache[c] = stopRawCache[c] || new Map();
+          stopRawCache[c].set(stopName, stored);
+          perCity[c] = stored;
+        } else {
+          needQuery.push(c);
+        }
       }
 
       if (needQuery.length > 0) {
         pendingRouteQuery = stopName;
         try {
           const token = await getValidToken();
-          for (const c of needQuery) {
-            const ck = `${c}_${stopName}`;
+          // 三縣市「平行」查詢（各自排隊等額度），建議列表不必等三倍時間
+          const settled = await Promise.all(needQuery.map(async (c) => {
             const url =
               `https://tdx.transportdata.tw/api/basic/v2/Bus/EstimatedTimeOfArrival/City/${c}?` +
               `$filter=contains(StopName/Zh_tw,'${encodeURIComponent(stopName)}')&$format=JSON`;
-            await tdxThrottle();   // 自行限流：排隊等額度，而非直接吃 429
-            const response = await fetch(url, {
-              headers: {
-                'Authorization': `Bearer ${token}`,
-                'Accept': 'application/json'
+            try {
+              await tdxThrottle();   // 自行限流：排隊等額度，而非直接吃 429
+              const response = await fetch(url, {
+                headers: {
+                  'Authorization': `Bearer ${token}`,
+                  'Accept': 'application/json'
+                }
+              });
+              if (response.status === 429) {
+                routeQueryCooldown[stopName] = Date.now();
+                return { c, rateLimited: true };
               }
-            });
-            if (response.status === 429) {
-              routeQueryCooldown[stopName] = Date.now();
-              box.innerHTML = '<div class="suggestion-error">請求過於頻繁，請稍後再試</div>';
-              return;
+              if (!response.ok) throw new Error(`API 錯誤 ${response.status}`);
+              const data = await response.json();
+              const entries = data
+                .map(d => ({ name: d.StopName?.Zh_tw || '', route: d.RouteName?.Zh_tw || '' }))
+                .filter(e => e.name && e.route);
+              stopRawCache[c] = stopRawCache[c] || new Map();
+              stopRawCache[c].set(stopName, entries);
+              if (entries.length > 0) {
+                try {
+                  localStorage.setItem(
+                    `busStopRoutes_v2_${c}_${stopName}`,
+                    JSON.stringify({ ts: Date.now(), entries })
+                  );
+                } catch (e) { /* 空間不足就算了，還有記憶體快取 */ }
+              }
+              return { c, entries };
+            } catch (error) {
+              return { c, error };
             }
-            if (!response.ok) throw new Error(`API 錯誤 ${response.status}`);
-            const data = await response.json();
-            const routes = [...new Set(data.map(d => d.RouteName?.Zh_tw).filter(Boolean))].sort();
-            stopRouteCache[ck] = routes;
-            if (routes.length > 0) {
-              try {
-                localStorage.setItem(
-                  `busStopRoutes_${ck}`,
-                  JSON.stringify({ ts: Date.now(), routes })
-                );
-              } catch (e) { /* 空間不足就算了，還有記憶體快取 */ }
-            }
-            perCity[c] = routes;
+          }));
+          let rateLimited = false, failed = 0;
+          for (const s of settled) {
+            if (s.entries) perCity[s.c] = s.entries;
+            else if (s.rateLimited) rateLimited = true;
+            else failed++;
           }
-        } catch (error) {
-          box.innerHTML = `<div class="suggestion-error">查詢路線失敗：${error.message}</div>`;
-          return;
+          if (rateLimited) {
+            box.innerHTML = '<div class="suggestion-error">請求過於頻繁，請稍後再試</div>';
+            return;
+          }
+          if (failed === needQuery.length) {
+            box.innerHTML = '<div class="suggestion-error">查詢路線失敗，請稍後再試</div>';
+            return;
+          }
         } finally {
           if (pendingRouteQuery === stopName) pendingRouteQuery = null;
         }
@@ -1095,7 +1149,8 @@
       routeCityMap = {};
       const routes = [];
       for (const c of citiesToQuery) {
-        for (const r of (perCity[c] || [])) {
+        for (const e of (perCity[c] || [])) {
+          const r = e.route;
           if (!(r in routeCityMap)) {
             routeCityMap[r] = c;
             routes.push(r);
