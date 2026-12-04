@@ -31,7 +31,35 @@ if (!$CLIENT_ID || !$CLIENT_SECRET) {
     exit;
 }
 
-$cacheFile = __DIR__ . '/.tdx_token_cache.json';
+// ===== 多組憑證輪流：TDX_CLIENT_ID/SECRET 為第 1 組，TDX_CLIENT_ID_2/SECRET_2 為第 2 組… =====
+// 每組各自快取 token；?action=token 以輪流方式回傳不同組的 token，
+// 讓前端每個 TDX 資料請求落在不同金鑰上，分散頻率上限（TDX 基礎會員 5 次/分/金鑰）
+$credentialSets = [];
+for ($i = 1; $i <= 5; $i++) {
+    $suffix = $i === 1 ? '' : '_' . $i;
+    $cid = getenv('TDX_CLIENT_ID' . $suffix);
+    $csec = getenv('TDX_CLIENT_SECRET' . $suffix);
+    if (!$cid || !$csec) break;
+    $credentialSets[] = [
+        'id' => $cid,
+        'secret' => $csec,
+        'cache' => __DIR__ . ($i === 1 ? '/.tdx_token_cache.json' : "/.tdx_token_cache_$i.json"),
+    ];
+}
+
+// 輪流計數器（檔案持久化，重啟也不重置）
+$rrFile = __DIR__ . '/.tdx_rr_counter';
+$rrIndex = 0;
+if (file_exists($rrFile)) {
+    $rrIndex = intval(@file_get_contents($rrFile));
+}
+$rrIndex = ($rrIndex + 1) % count($credentialSets);
+@file_put_contents($rrFile, (string)$rrIndex);
+
+$ACTIVE_SET = $credentialSets[$rrIndex];
+$CLIENT_ID = $ACTIVE_SET['id'];
+$CLIENT_SECRET = $ACTIVE_SET['secret'];
+$cacheFile = $ACTIVE_SET['cache'];
 $refreshMargin = 60;
 
 function loadCachedToken(string $file): ?array {

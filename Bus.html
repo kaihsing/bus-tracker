@@ -467,7 +467,7 @@
     // Token 由同目錄下的 api.php 代理取得（部署在 NAS 的 /Transit/ 時自動對應，不需填網址）
     const API_URL = 'api.php?action=token';
 
-    let tokenData = null;
+    let tokenData = null;        // 保留變數名稱相容（token 改為每次即時取得，不再快取）
     let routeInfoCache = {};
     let selectedDirection = 0;   // 目前顯示的方向：0=去程、1=返程
     let lastRouteData = null;    // 最近一次查詢結果（切換方向用，不重新打 API）
@@ -517,21 +517,16 @@
     }
 
     async function getValidToken() {
-      const now = Date.now();
-      if (tokenData && tokenData.expiry > now) {
-        return tokenData.access_token;
-      }
+      // 每次呼叫都向 api.php 取 token（同網域，後端讀快取檔，成本極低）：
+      // 後端在多組金鑰間輪流回傳，讓每個 TDX 資料請求落在不同額度上
+      // ⚠️ 前端不可快取 token，否則輪流失效、所有請求仍集中在同一把金鑰
       try {
         const response = await fetch(API_URL);
         const data = await response.json();
         if (!data.success) {
           throw new Error(data.error || 'Token 取得失敗');
         }
-        tokenData = {
-          access_token: data.access_token,
-          expiry: now + (data.expires_in - 10) * 1000
-        };
-        return tokenData.access_token;
+        return data.access_token;
       } catch (error) {
         console.error('Token 錯誤:', error);
         throw new Error('無法取得授權，請檢查 API 設定');

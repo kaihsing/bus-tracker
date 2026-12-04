@@ -43,11 +43,16 @@ A real-time bus tracker powered by Taiwan MOTC TDX. Query by stop name or GPS lo
 
 `api.php` 依序從環境變數、同目錄的 `.env` 檔讀取憑證，缺少時回傳錯誤。
 
+**多組憑證輪流**：第 1 組使用 `TDX_CLIENT_ID` / `TDX_CLIENT_SECRET`，第 2 組使用 `TDX_CLIENT_ID_2` / `TDX_CLIENT_SECRET_2`（最多 5 組）。有設定多組時，`api.php` 會以輪流方式回傳不同金鑰的 token，前端每個 TDX 資料請求落在不同金鑰上，分散頻率上限（TDX 基礎會員 5 次/分/金鑰）；只設定一組時行為與以往相同。
+
 方式一：環境變數（NAS / 虛擬主機）
 
 ```bash
 export TDX_CLIENT_ID="your_client_id_here"
 export TDX_CLIENT_SECRET="your_client_secret_here"
+# 選用：第 2 組憑證（輪流分散額度）
+export TDX_CLIENT_ID_2="your_second_client_id_here"
+export TDX_CLIENT_SECRET_2="your_second_client_secret_here"
 ```
 
 Apache 可用 `.htaccess`：
@@ -62,6 +67,8 @@ SetEnv TDX_CLIENT_SECRET your_client_secret_here
 ```text
 TDX_CLIENT_ID=your_client_id_here
 TDX_CLIENT_SECRET=your_client_secret_here
+TDX_CLIENT_ID_2=your_second_client_id_here
+TDX_CLIENT_SECRET_2=your_second_client_secret_here
 ```
 
 ## 部署 Deployment

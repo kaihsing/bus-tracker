@@ -1,4 +1,5 @@
-.tdx_token_cache.json
-.tdx_token_cache.json.tmp
+.tdx_token_cache*.json
+.tdx_token_cache*.json.tmp
+.tdx_rr_counter
 .env
 .DS_Store
