@@ -1028,6 +1028,7 @@
     document.getElementById('stopName').addEventListener('input', () => {
       locateInfo = '';   // 手動輸入視為覆蓋定位結果
       document.getElementById('nearbyStops').innerHTML = '';
+      document.getElementById('routeSuggestions').innerHTML = '';   // 清空前一個站的路線列表
       clearTimeout(suggestionTimer);
       suggestionTimer = setTimeout(fetchStopRoutes, 1000);
     });
@@ -1188,6 +1189,12 @@
       document.querySelectorAll('#nearbyStops .route-chip').forEach(c =>
         c.classList.toggle('active', c.textContent.startsWith(name))
       );
+      // 切換站牌：清空前一個站的路線列表與查詢結果，避免誤認為新站的資料
+      selectedRoute = null;
+      selectedRouteCity = null;
+      document.getElementById('results').innerHTML = '';
+      updateRouteCountdownLabel();
+      document.getElementById('routeSuggestions').innerHTML = '<div class="suggestion-empty">查詢中…</div>';
       fetchStopRoutes();
     }
 
