@@ -73,7 +73,7 @@ TDX_CLIENT_SECRET_2=your_second_client_secret_here
 
 ## 部署 Deployment
 
-1. 將 `Bus.html` 與 `api.php` 放到同一個 Web 目錄（例如 Synology Web Station 的 `/volume1/web/bus-tracker/`，或虛擬主機的 `public_html/bus-tracker/`）。
+1. 將 `Bus.html` 與 `api.php` 放到同一個 Web 目錄（例如 Synology Web Station 的 `/volume1/web/bus-tracker/`，或虛擬主機的 `public_html/bus-tracker/`），並一併上傳 `.htaccess`（阻擋 `.env`、token 快取等點開頭檔案被公開下載）。
 2. 確認該目錄可寫入（`api.php` 會自動建立 token 快取檔 `.tdx_token_cache.json`），或預先建立並給予 Web 伺服器帳號讀寫權限。
 3. 設定 TDX 憑證（見上節）。
 4. 前端 `API_URL` 使用相對路徑 `api.php?action=token`，與 `api.php` 同目錄部署時不需修改。

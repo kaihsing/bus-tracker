@@ -34,6 +34,13 @@ if (!$CLIENT_ID || !$CLIENT_SECRET) {
 // ===== 多組憑證輪流：TDX_CLIENT_ID/SECRET 為第 1 組，TDX_CLIENT_ID_2/SECRET_2 為第 2 組… =====
 // 每組各自快取 token；?action=token 以輪流方式回傳不同組的 token，
 // 讓前端每個 TDX 資料請求落在不同金鑰上，分散頻率上限（TDX 基礎會員 5 次/分/金鑰）
+
+// token 快取與輪流計數器放系統暫存目錄（web 根目錄之外），避免被公開下載；
+// 建立失敗才退回同目錄（屆時需靠 .htaccess 阻擋）
+$cacheDir = sys_get_temp_dir() . '/bus_tracker_tdx';
+if (!is_dir($cacheDir)) { @mkdir($cacheDir, 0700, true); }
+if (!is_dir($cacheDir) || !is_writable($cacheDir)) { $cacheDir = __DIR__; }
+
 $credentialSets = [];
 for ($i = 1; $i <= 5; $i++) {
     $suffix = $i === 1 ? '' : '_' . $i;
@@ -43,12 +50,12 @@ for ($i = 1; $i <= 5; $i++) {
     $credentialSets[] = [
         'id' => $cid,
         'secret' => $csec,
-        'cache' => __DIR__ . ($i === 1 ? '/.tdx_token_cache.json' : "/.tdx_token_cache_$i.json"),
+        'cache' => $cacheDir . ($i === 1 ? '/.tdx_token_cache.json' : "/.tdx_token_cache_$i.json"),
     ];
 }
 
 // 輪流計數器（檔案持久化，重啟也不重置）
-$rrFile = __DIR__ . '/.tdx_rr_counter';
+$rrFile = $cacheDir . '/.tdx_rr_counter';
 $rrIndex = 0;
 if (file_exists($rrFile)) {
     $rrIndex = intval(@file_get_contents($rrFile));
