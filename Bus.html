@@ -1274,6 +1274,7 @@
         return;
       }
 
+      clearTimeout(suggestionTimer);   // 取消打字排定的防抖查詢，避免定位期間把舊站名路線表蓋回來
       box.innerHTML = '<div class="suggestion-empty">📍 定位中…</div>';
       navigator.geolocation.getCurrentPosition(async (pos) => {
         try {
