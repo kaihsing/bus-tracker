@@ -531,17 +531,29 @@
       // 每次呼叫都向 api.php 取 token（同網域，後端讀快取檔，成本極低）：
       // 後端在多組金鑰間輪流回傳，讓每個 TDX 資料請求落在不同額度上
       // ⚠️ 前端不可快取 token，否則輪流失效、所有請求仍集中在同一把金鑰
-      try {
-        const response = await fetch(API_URL);
-        const data = await response.json();
-        if (!data.success) {
-          throw new Error(data.error || 'Token 取得失敗');
+      // api.php 在 NAS 上，硬碟休眠喚醒或網路剛恢復時第一次請求可能失敗或停滯：
+      // 加 8 秒逾時 + 自動重試一次，失敗不再靜默（否則畫面永遠停在「定位中」）
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 8000);
+        try {
+          const response = await fetch(API_URL, { signal: controller.signal });
+          const data = await response.json();
+          if (!data.success) {
+            throw new Error(data.error || 'Token 取得失敗');
+          }
+          if (data.key_count) tdxKeyCount = data.key_count;
+          return data.access_token;
+        } catch (error) {
+          console.error('Token 錯誤:', error);
+          if (attempt === 0) {
+            await new Promise(r => setTimeout(r, 1500));   // 暫時性失敗，1.5 秒後重試
+            continue;
+          }
+          throw new Error('無法取得授權，請檢查 API 設定');
+        } finally {
+          clearTimeout(timer);
         }
-        if (data.key_count) tdxKeyCount = data.key_count;
-        return data.access_token;
-      } catch (error) {
-        console.error('Token 錯誤:', error);
-        throw new Error('無法取得授權，請檢查 API 設定');
       }
     }
 
@@ -1141,6 +1153,13 @@
             box.innerHTML = '<div class="suggestion-error">查詢路線失敗，請稍後再試</div>';
             return;
           }
+        } catch (error) {
+          // 不讓例外靜默失敗：否則 routeSuggestions 永遠停在「定位中/查詢中」，
+          // 使用者會以為程式壞掉（GPS 自動流程尤其如此）
+          box.innerHTML =
+            '<div class="suggestion-error">查詢失敗：' + (error?.message || '未知錯誤') +
+            '　<a href="#" onclick="fetchStopRoutes();return false;" style="color:#1a73e8;">重試</a></div>';
+          return;
         } finally {
           if (pendingRouteQuery === stopName) pendingRouteQuery = null;
         }
@@ -1330,6 +1349,8 @@
               `<button class="route-chip ${i === 0 ? 'active' : ''}" onclick="pickNearestStop('${s.name}')">${s.name}（${fmt(s.dist)}）</button>`
             ).join('');
 
+          // 狀態從「定位中」推進到「查詢中」，讓使用者知道還在動、不是卡死
+          box.innerHTML = '<div class="suggestion-empty">正在查詢「' + nearest[0].name + '」經過的公車路線…</div>';
           fetchStopRoutes();
         } catch (error) {
           box.innerHTML = `<div class="suggestion-error">定位失敗：${error.message}</div>`;
